@@ -16,6 +16,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "draw_backend.h"
+#ifdef LCUI_RENDER_BENCH_DIAG
+#include "render_bench_diag.h"
+
+volatile LONG64 bench_rotate_counts[BENCH_ROTATE_COUNT];
+#endif
 
 /* M_PI is not portably declared (MSVC hides it behind _USE_MATH_DEFINES). */
 #ifndef M_PI
@@ -173,7 +178,7 @@ int ui_draw_capture(ui_widget_t *widget, ui_draw_surface_t *dst)
          * render composites source-over, so without this the partial-alpha
          * edges of text/AA content accumulate toward full opacity across
          * frames. */
-        pd_canvas_fill(&dst->canvas, pd_argb(0, 0, 0, 0));
+        pd_canvas_clear(&dst->canvas, pd_argb(0, 0, 0, 0));
         pd_canvas_init(&paint.canvas);
         paint.rect = rect;
         paint.with_alpha = true;
@@ -290,7 +295,39 @@ int ui_draw_rotate_into(const ui_draw_surface_t *src, ui_draw_surface_t *dst,
                                 float dx = (float)x - cx;
                                 float sx = cos_r * dx + sin_r * dy + cx;
                                 float sy = -sin_r * dx + cos_r * dy + cy;
+#ifdef LCUI_RENDER_BENCH_DIAG
+                                {
+                                        int ix = (int)sx;
+                                        int iy = (int)sy;
 
+                                        InterlockedIncrement64(
+                                            &bench_rotate_counts
+                                                [BENCH_ROTATE_PIXELS]);
+                                        if (sx < 0 || sy < 0 ||
+                                            sx > (float)(w - 1) ||
+                                            sy > (float)(h - 1)) {
+                                                InterlockedIncrement64(
+                                                    &bench_rotate_counts
+                                                        [BENCH_ROTATE_OUTSIDE]);
+                                        } else if (
+                                            ix + 1 < (int)w &&
+                                            iy + 1 < (int)h &&
+                                            sargb[(size_t)iy * sstride + ix]
+                                                    .value == 0 &&
+                                            sargb[(size_t)iy * sstride + ix + 1]
+                                                    .value == 0 &&
+                                            sargb[(size_t)(iy + 1) * sstride +
+                                                  ix]
+                                                    .value == 0 &&
+                                            sargb[(size_t)(iy + 1) * sstride +
+                                                  ix + 1]
+                                                    .value == 0) {
+                                                InterlockedIncrement64(
+                                                    &bench_rotate_counts
+                                                        [BENCH_ROTATE_EMPTY]);
+                                        }
+                                }
+#endif
                                 row[x] = sample_bilinear(sargb, sstride, w, h,
                                                          sx, sy);
                         }
@@ -346,7 +383,7 @@ int ui_draw_clear(ui_draw_surface_t *dst)
         if (!dst || !pd_canvas_is_valid(&dst->canvas)) {
                 return -1;
         }
-        pd_canvas_fill(&dst->canvas, pd_argb(0, 0, 0, 0));
+        pd_canvas_clear(&dst->canvas, pd_argb(0, 0, 0, 0));
         return 0;
 }
 
@@ -364,7 +401,7 @@ int ui_draw_fill_rect(ui_draw_surface_t *dst, float x_logical, float y_logical,
         logical_to_phys_rect(
             x_logical, y_logical, w_logical, h_logical,
             ui_get_actual_scale() * (dst->ss > 0 ? dst->ss : 1), &rect);
-        pd_canvas_fill_rect(&dst->canvas, pd_argb(a, r, g, b), rect);
+        pd_canvas_clear_rect(&dst->canvas, pd_argb(a, r, g, b), rect);
         return 0;
 }
 

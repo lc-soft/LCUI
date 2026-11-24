@@ -21,6 +21,10 @@ target("libptk")
         add_defines("PTK_DLL_EXPORT")
     end
     if is_plat("windows") then
+        if is_kind("static") and has_config("render-bench-diag") then
+            add_defines("LCUI_RENDER_BENCH_DIAG")
+            add_includedirs("../../tests/benchmarks")
+        end
         add_options("enable-touch")
         add_files("src/windows/*.c")
         add_links("Shell32")

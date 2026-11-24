@@ -32,6 +32,12 @@ option("memcheck")
     set_description("Enable memory check tools (drmemory on Windows, valgrind on Linux)")
 option_end()
 
+option("render-bench-diag")
+    set_default(false)
+    set_showmenu(true)
+    set_description("Instrument the Win32 static CPU rendering benchmark")
+option_end()
+
 option("merge-archive")
     set_default(false)
     set_showmenu(true)
@@ -98,6 +104,10 @@ end
 target("lcui")
     set_kind("$(kind)")
     add_files("src/**.c")
+    if is_plat("windows") and is_kind("static") and has_config("render-bench-diag") then
+        add_defines("LCUI_RENDER_BENCH_DIAG")
+        add_includedirs("tests/benchmarks")
+    end
     if is_kind("static") then
         set_configvar("LCUI_STATIC_BUILD", 1)
     elseif is_plat("windows") then

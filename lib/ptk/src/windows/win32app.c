@@ -23,6 +23,9 @@
 #include <yutil.h>
 #include <pandagl.h>
 #include <shellscalingapi.h>
+#ifdef LCUI_RENDER_BENCH_DIAG
+#include "render_bench_diag.h"
+#endif
 
 #define MIN_WIDTH 320
 #define MIN_HEIGHT 240
@@ -75,6 +78,10 @@ static struct app {
         /** list_t<ptk_native_event_listener_t*> */
         list_t native_listeners;
 } win32_app;
+
+#ifdef LCUI_RENDER_BENCH_DIAG
+static bench_present_diag_t present_diag;
+#endif
 
 BOOL APIENTRY DllMain(HMODULE hModule, DWORD reason, LPVOID unused)
 {
@@ -1008,11 +1015,33 @@ void ptk_window_end_paint(ptk_window_t *wnd, ptk_window_paint_t *paint)
         pd_context_destroy(paint);
 }
 
+#ifdef LCUI_RENDER_BENCH_DIAG
+void bench_present_diag_reset(void)
+{
+        present_diag = (bench_present_diag_t){ 0 };
+}
+
+bench_present_diag_t bench_present_diag_snapshot(void)
+{
+        return present_diag;
+}
+#endif
+
 void ptk_window_present(ptk_window_t *wnd)
 {
         RECT client_rect;
+#ifdef LCUI_RENDER_BENCH_DIAG
+        uint64_t start = bench_diag_now();
+        uint64_t blit_start;
+#endif
 
         SetBitmapBits(wnd->fb_bmp, (DWORD)wnd->fb.mem_size, wnd->fb.bytes);
+#ifdef LCUI_RENDER_BENCH_DIAG
+        blit_start = bench_diag_now();
+        ++present_diag.uploads;
+        present_diag.upload_bytes += (DWORD)wnd->fb.mem_size;
+        present_diag.upload_ticks += blit_start - start;
+#endif
         switch (wnd->mode) {
         case PTK_RENDER_MODE_STRETCH_BLT:
                 GetClientRect(wnd->hwnd, &client_rect);
@@ -1026,6 +1055,9 @@ void ptk_window_present(ptk_window_t *wnd)
                        wnd->hdc_fb, 0, 0, SRCCOPY);
                 break;
         }
+#ifdef LCUI_RENDER_BENCH_DIAG
+        present_diag.blit_ticks += bench_diag_now() - blit_start;
+#endif
         ValidateRect(wnd->hwnd, NULL);
 }
 

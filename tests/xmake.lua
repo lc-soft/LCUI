@@ -10,3 +10,4 @@ target("lcui-tests")
     add_tests("default", {group = "tests"})
 
 includes("previews/xmake.lua")
+includes("benchmarks/xmake.lua")

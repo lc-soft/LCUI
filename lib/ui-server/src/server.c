@@ -16,6 +16,9 @@
 #include <ui_cursor.h>
 #include <ui_server.h>
 #include <css/computed.h>
+#ifdef LCUI_RENDER_BENCH_DIAG
+#include "render_bench_diag.h"
+#endif
 
 #ifdef LIBUI_SERVER_HAS_OPENMP
 #include <omp.h>
@@ -56,6 +59,11 @@ static struct ui_server {
         bool paint_flashing_enabled;
         int num_rendering_threads;
 } ui_server;
+
+#ifdef LCUI_RENDER_BENCH_DIAG
+static bench_render_diag_t render_diag;
+static volatile LONG64 render_diag_rects, render_diag_pixels;
+#endif
 
 /* css_cursor_t 值序到 ptk_cursor_type_t 的映射（值序 1:1，显式表防漂移） */
 static const ptk_cursor_type_t cursor_map[CSS_CURSOR_TOTAL] = {
@@ -358,6 +366,9 @@ static void ui_server_dump_rects(ui_connection_t *conn, list_t *out_rects)
 
         list_create(&rects);
         ui_widget_get_dirty_rects(conn->widget, &rects);
+#ifdef LCUI_RENDER_BENCH_DIAG
+        render_diag.input_rects += rects.length;
+#endif
         get_rendering_layer_size(&layer_width, &layer_height);
         max_dirty = (int)(0.8 * layer_width * layer_height);
         layers =
@@ -504,6 +515,11 @@ static size_t ui_server_render_rect(ui_connection_t *conn, pd_rect_t *rect)
         if (!paint) {
                 return 0;
         }
+#ifdef LCUI_RENDER_BENCH_DIAG
+        InterlockedIncrement64(&render_diag_rects);
+        InterlockedAdd64(&render_diag_pixels,
+                         (LONG64)paint->canvas.width * paint->canvas.height);
+#endif
         DEBUG_MSG("[thread %d/%d] rect: (%d,%d,%d,%d)\n", omp_get_thread_num(),
                   omp_get_num_threads(), paint->rect.x, paint->rect.y,
                   paint->rect.width, paint->rect.height);
@@ -525,10 +541,16 @@ static size_t ui_server_render_window(ui_connection_t *conn)
         pd_rect_t **rect_array;
         list_t rects;
         list_node_t *node;
+#ifdef LCUI_RENDER_BENCH_DIAG
+        uint64_t start = bench_diag_now();
+#endif
 
         list_create(&rects);
         get_rendering_layer_size(&layer_width, &layer_height);
         ui_server_dump_rects(conn, &rects);
+#ifdef LCUI_RENDER_BENCH_DIAG
+        render_diag.dirty_ticks += bench_diag_now() - start;
+#endif
         if (rects.length < 1) {
                 return 0;
         }
@@ -539,6 +561,9 @@ static size_t ui_server_render_window(ui_connection_t *conn)
                 i++;
         }
         // Use OPENMP if the render area is larger than two render layers
+#ifdef LCUI_RENDER_BENCH_DIAG
+        start = bench_diag_now();
+#endif
         if (dirty >= layer_width * layer_height * 2) {
 #ifdef ENABLE_OPENMP
 #pragma omp parallel for default(none) shared(ui_server, rects, rect_array) \
@@ -552,11 +577,34 @@ static size_t ui_server_render_window(ui_connection_t *conn)
                         count += ui_server_render_rect(conn, rect_array[i]);
                 }
         }
+#ifdef LCUI_RENDER_BENCH_DIAG
+        render_diag.paint_ticks += bench_diag_now() - start;
+#endif
         free(rect_array);
         pd_rects_clear(&rects);
         count += ui_server_update_flash_rects(conn);
         return count;
 }
+
+#ifdef LCUI_RENDER_BENCH_DIAG
+void bench_render_diag_reset(void)
+{
+        render_diag = (bench_render_diag_t){ 0 };
+        InterlockedExchange64(&render_diag_rects, 0);
+        InterlockedExchange64(&render_diag_pixels, 0);
+}
+
+bench_render_diag_t bench_render_diag_snapshot(void)
+{
+        bench_render_diag_t snapshot = render_diag;
+
+        snapshot.paint_rects =
+            InterlockedCompareExchange64(&render_diag_rects, 0, 0);
+        snapshot.paint_pixels =
+            InterlockedCompareExchange64(&render_diag_pixels, 0, 0);
+        return snapshot;
+}
+#endif
 
 size_t ui_server_render(void)
 {

@@ -21,6 +21,11 @@
 #include <LCUI/widgets/spinner.h>
 #include "draw_backend.h"
 #include "spinner_priv.h"
+#ifdef LCUI_RENDER_BENCH_DIAG
+#include "render_bench_diag.h"
+#else
+#define BENCH_HOT_MEASURE(stage, operation) operation
+#endif
 
 #define UI_SPINNER_PI 3.14159265358979323846
 /* Alpha fraction of the ring's gap side relative to the other sides (0..1): a
@@ -425,13 +430,17 @@ static void ui_spinner_on_paint(ui_widget_t *w, pd_context_t *paint,
                                         spinner->content_surface);
                         spinner->content_dirty = false;
                 }
-                ui_draw_rotate_into(spinner->content_surface,
-                                    ui_draw_layer_surface(spinner->layer),
-                                    spinner->angle * UI_SPINNER_PI / 180.0);
+                BENCH_HOT_MEASURE(BENCH_HOT_ROTATE,
+                                  ui_draw_rotate_into(
+                                      spinner->content_surface,
+                                      ui_draw_layer_surface(spinner->layer),
+                                      spinner->angle * UI_SPINNER_PI / 180.0));
                 ui_draw_layer_mark_rendered(spinner->layer);
         }
-        ui_draw_layer_present(spinner->layer, paint, ox, oy, (int)area.width,
-                              (int)area.height);
+        BENCH_HOT_MEASURE(
+            BENCH_HOT_LAYER,
+            ui_draw_layer_present(spinner->layer, paint, ox, oy,
+                                  (int)area.width, (int)area.height));
 }
 
 static void ui_spinner_on_setattr(ui_widget_t *w, const char *name,
