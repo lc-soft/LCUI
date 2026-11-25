@@ -315,14 +315,18 @@ static void pd_canvas_mix_argb(pd_canvas_t *dest, pd_rect_t des_rect,
                 if (src->opacity < 1.0) {
                         for (x = 0; x < des_rect.width; ++x) {
                                 a = (uint8_t)(px_src->a * src->opacity);
-                                pd_blend_pixel(px_dest, px_src, a);
+                                if (a > 0) {
+                                        pd_blend_pixel(px_dest, px_src, a);
+                                }
                                 ++px_src;
                                 ++px_dest;
                         }
                         continue;
                 }
                 for (x = 0; x < des_rect.width; ++x) {
-                        pd_blend_pixel(px_dest, px_src, px_src->a);
+                        if (px_src->a > 0) {
+                                pd_blend_pixel(px_dest, px_src, px_src->a);
+                        }
                         ++px_src;
                         ++px_dest;
                 }
@@ -347,6 +351,10 @@ static void pd_canvas_mix_argb2rgb(pd_canvas_t *des, pd_rect_t des_rect,
                 px = px_row;
                 bytep = rowbytep;
                 for (x = 0; x < des_rect.width; ++x, ++px) {
+                        if (px->a == 0) {
+                                bytep += 3;
+                                continue;
+                        }
                         *bytep = _pd_alpha_blend(*bytep, px->b, px->a);
                         ++bytep;
                         *bytep = _pd_alpha_blend(*bytep, px->g, px->a);
@@ -365,6 +373,10 @@ mix_with_opacity:
                 bytep = rowbytep;
                 for (x = 0; x < des_rect.width; ++x, ++px) {
                         a = (uint8_t)(px->a * src->opacity);
+                        if (a == 0) {
+                                bytep += 3;
+                                continue;
+                        }
                         *bytep = _pd_alpha_blend(*bytep, px->b, a);
                         ++bytep;
                         *bytep = _pd_alpha_blend(*bytep, px->g, a);

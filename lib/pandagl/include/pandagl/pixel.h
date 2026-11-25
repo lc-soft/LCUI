@@ -66,7 +66,24 @@ PD_INLINE void pd_over_pixel(pd_color_t *dst, const pd_color_t *src,
          *   ai = ab * (1 - aa)
          *   Co = (Ca * aa + Cb * ai) / (aa + ai)
          *   ao = aa + ai
+         *
+         * The branches below are exact specialisations of that formula: a
+         * transparent source keeps a destination that already has alpha and
+         * clears the color of a fully transparent one, while an opaque source
+         * painted at full opacity replaces the destination byte for byte.
          */
+        if (src->a == 0) {
+                if (dst->a == 0) {
+                        dst->r = 0;
+                        dst->g = 0;
+                        dst->b = 0;
+                }
+                return;
+        }
+        if (src->a == 255 && opacity >= 1.0) {
+                *dst = *src;
+                return;
+        }
         double src_a = src->a * opacity / 255.0;
         double a = (1.0 - src_a) * dst->a / 255.0;
         double out_a = src_a + a;
