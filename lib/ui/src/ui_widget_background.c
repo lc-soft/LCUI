@@ -15,6 +15,7 @@
 #include <ui/image.h>
 #include <ui/metrics.h>
 #include "ui_widget_background.h"
+#include "ui_widget_border.h"
 
 void ui_widget_paint_background(ui_widget_t *w, pd_context_t *ctx,
                                 ui_widget_actual_style_t *style)
@@ -62,6 +63,13 @@ void ui_widget_paint_background(ui_widget_t *w, pd_context_t *ctx,
                 box.width = style->border_box.width;
                 box.height = style->border_box.height;
                 break;
+        }
+        if (ui_widget_has_round_border(w)) {
+                pd_border_t border;
+
+                ui_widget_get_border(w, &border);
+                pd_paint_background_rounded(ctx, &bg, &box, &border);
+                return;
         }
         pd_paint_background(ctx, &bg, &box);
 }

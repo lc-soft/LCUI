@@ -21,6 +21,12 @@
 #include "ui_widget_background.h"
 #include "ui_widget_box_shadow.h"
 #include "ui_widget_prototype.h"
+#ifdef LCUI_RENDER_BENCH_DIAG
+#include "render_bench_diag.h"
+volatile LONG64 bench_hot_ticks[BENCH_HOT_COUNT];
+#else
+#define BENCH_HOT_MEASURE(stage, operation) operation
+#endif
 
 // #define DEBUG_FRAME_RENDER
 #define MAX_VISIBLE_WIDTH 20000
@@ -92,14 +98,6 @@ static bool ui_widget_is_paintable(ui_widget_t *w)
                 return true;
         }
         return w->proto != ui_get_widget_prototype(NULL);
-}
-
-static bool ui_widget_has_round_border(ui_widget_t *w)
-{
-        const css_computed_style_t *s = &w->computed_style;
-
-        return s->border_top_left_radius || s->border_top_right_radius ||
-               s->border_bottom_left_radius || s->border_bottom_right_radius;
 }
 
 void ui_widget_expose_dirty_rect(ui_widget_t *w)
@@ -270,17 +268,31 @@ static ui_renderer_t *ui_renderer_create(ui_widget_t *w, pd_context_t *paint,
                 that->has_content_graph = true;
                 that->has_layer_graph = true;
         } else if (ui_widget_has_round_border(w)) {
+                /* Children are clipped to the arcs, but the widget's own solid
+                 * background is already clipped by the fill, so it can paint
+                 * straight into the target. A background image still needs the
+                 * layer: the alpha clear is what cuts its corners. */
                 that->has_content_graph = true;
+        } else if (w->computed_style.type_bits.box_shadow ==
+                   CSS_BOX_SHADOW_SET) {
+                /* Shadows spread beyond the box and composite their own scratch
+                 * canvas; keep them on a layer until that path is verified. */
+                that->has_self_graph = true;
         }
         pd_canvas_init(&that->self_graph);
         pd_canvas_init(&that->layer_graph);
         pd_canvas_init(&that->content_graph);
         that->layer_graph.color_type = PD_COLOR_TYPE_ARGB;
         that->can_render_self = ui_widget_is_paintable(w);
-        if (that->can_render_self) {
+        /* The self layer is only needed for group opacity or rounded corners;
+         * a plain opaque widget paints straight into the target instead of
+         * filling a scratch canvas and blending it back. */
+        if (that->can_render_self && that->has_self_graph) {
                 that->self_graph.color_type = PD_COLOR_TYPE_ARGB;
-                pd_canvas_create(&that->self_graph, that->paint->rect.width,
-                                 that->paint->rect.height);
+                BENCH_HOT_MEASURE(
+                    BENCH_HOT_ALLOC,
+                    pd_canvas_create(&that->self_graph, that->paint->rect.width,
+                                     that->paint->rect.height));
         }
         /* get content rectangle left spacing and top */
         that->content_left = w->padding_box.x - w->canvas_box.x;
@@ -326,9 +338,11 @@ static ui_renderer_t *ui_renderer_create(ui_widget_t *w, pd_context_t *paint,
         }
         if (that->has_content_graph) {
                 that->content_graph.color_type = PD_COLOR_TYPE_ARGB;
-                pd_canvas_create(&that->content_graph,
-                                 that->actual_content_rect.width,
-                                 that->actual_content_rect.height);
+                BENCH_HOT_MEASURE(
+                    BENCH_HOT_ALLOC,
+                    pd_canvas_create(&that->content_graph,
+                                     that->actual_content_rect.width,
+                                     that->actual_content_rect.height));
         }
         return that;
 }
@@ -467,9 +481,21 @@ static size_t ui_renderer_render(ui_renderer_t *renderer)
         if (that->can_render_self) {
                 count += 1;
                 self_paint = *that->paint;
-                self_paint.with_alpha = true;
-                self_paint.canvas = that->self_graph;
-                ui_widget_on_paint(that->target, &self_paint, that->style);
+                if (that->has_self_graph) {
+                        self_paint.with_alpha = true;
+                        self_paint.canvas = that->self_graph;
+                }
+                BENCH_HOT_MEASURE(
+                    BENCH_HOT_SELF,
+                    ui_widget_on_paint(that->target, &self_paint, that->style));
+                if (that->has_self_graph && !that->has_layer_graph) {
+                        BENCH_HOT_MEASURE(
+                            that->paint->with_alpha ? BENCH_HOT_MIX_ALPHA
+                                                    : BENCH_HOT_MIX,
+                            pd_canvas_mix(&that->paint->canvas,
+                                          &that->self_graph, 0, 0,
+                                          that->paint->with_alpha));
+                }
 #ifdef DEBUG_FRAME_RENDER
                 sprintf(filename,
                         "frame-%zd-L%d-%s-self-paint-(%d,%d,%d,%d).png",
@@ -478,16 +504,6 @@ static size_t ui_renderer_render(ui_renderer_t *renderer)
                         self_paint.rect.width, self_paint.rect.height);
                 pd_write_png_file(filename, &self_paint.canvas);
 #endif
-                /* 若不需要缓存自身位图则直接绘制到画布上 */
-                if (!that->has_self_graph) {
-                        pd_canvas_mix(&that->paint->canvas, &that->self_graph,
-                                      0, 0, that->paint->with_alpha);
-#ifdef DEBUG_FRAME_RENDER
-                        sprintf(filename, "frame-%zd-L%d-%s-root-canvas.png",
-                                frame++, __LINE__, renderer->target->id);
-                        pd_write_png_file(filename, &that->root_paint->canvas);
-#endif
-                }
         }
         if (that->can_render_content) {
                 count += ui_renderer_render_children(that);
@@ -498,13 +514,17 @@ static size_t ui_renderer_render(ui_renderer_t *renderer)
                 self_paint.rect.x -= that->style->canvas_box.x;
                 self_paint.rect.y -= that->style->canvas_box.y;
                 self_paint.canvas = that->content_graph;
-                ui_widget_crop_content(that->target, &self_paint, that->style);
+                BENCH_HOT_MEASURE(BENCH_HOT_CROP,
+                                  ui_widget_crop_content(
+                                      that->target, &self_paint, that->style));
         }
         if (!that->has_layer_graph) {
                 if (that->has_content_graph) {
-                        pd_canvas_mix(&that->paint->canvas,
-                                      &that->content_graph, content_x,
-                                      content_y, true);
+                        BENCH_HOT_MEASURE(
+                            BENCH_HOT_MIX_ALPHA,
+                            pd_canvas_mix(&that->paint->canvas,
+                                          &that->content_graph, content_x,
+                                          content_y, true));
                 }
 #ifdef DEBUG_FRAME_RENDER
                 sprintf(filename, "frame-%zd-L%d-%s-canvas.png", frame++,
@@ -522,9 +542,13 @@ static size_t ui_renderer_render(ui_renderer_t *renderer)
          * 前部件的图层，然后将该图层混合到输出的位图中
          */
         if (that->can_render_self) {
-                pd_canvas_copy(&that->layer_graph, &that->self_graph);
-                pd_canvas_mix(&that->layer_graph, &that->content_graph,
-                              content_x, content_y, true);
+                BENCH_HOT_MEASURE(
+                    BENCH_HOT_ALLOC,
+                    pd_canvas_copy(&that->layer_graph, &that->self_graph));
+                BENCH_HOT_MEASURE(
+                    BENCH_HOT_MIX_ALPHA,
+                    pd_canvas_mix(&that->layer_graph, &that->content_graph,
+                                  content_x, content_y, true));
 #ifdef DEBUG_FRAME_RENDER
                 sprintf(filename, "frame-%zd-L%d-%s-content-graph-%d-%d.png",
                         frame++, __LINE__, renderer->target->id, content_x,
@@ -535,14 +559,18 @@ static size_t ui_renderer_render(ui_renderer_t *renderer)
                 pd_write_png_file(filename, &that->layer_graph);
 #endif
         } else {
-                pd_canvas_create(&that->layer_graph, that->paint->rect.width,
-                                 that->paint->rect.height);
+                BENCH_HOT_MEASURE(BENCH_HOT_ALLOC,
+                                  pd_canvas_create(&that->layer_graph,
+                                                   that->paint->rect.width,
+                                                   that->paint->rect.height));
                 pd_canvas_replace(&that->layer_graph, &that->content_graph,
                                   content_x, content_y);
         }
         that->layer_graph.opacity = that->target->computed_style.opacity;
-        pd_canvas_mix(&that->paint->canvas, &that->layer_graph, 0, 0,
-                      that->paint->with_alpha);
+        BENCH_HOT_MEASURE(
+            that->paint->with_alpha ? BENCH_HOT_MIX_ALPHA : BENCH_HOT_MIX,
+            pd_canvas_mix(&that->paint->canvas, &that->layer_graph, 0, 0,
+                          that->paint->with_alpha));
 #ifdef DEBUG_FRAME_RENDER
         sprintf(filename, "frame-%zd-%s-layer.png", frame++,
                 renderer->target->id);

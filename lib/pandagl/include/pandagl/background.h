@@ -40,6 +40,12 @@ PD_BEGIN_DECLS
 PD_PUBLIC void pd_paint_background(pd_context_t *ctx, const pd_background_t *bg,
                                    const pd_rect_t *box);
 
+/* Same, but clipped to the rounded corners described by `border`. */
+PD_PUBLIC void pd_paint_background_rounded(pd_context_t *ctx,
+                                           const pd_background_t *bg,
+                                           const pd_rect_t *box,
+                                           const pd_border_t *border);
+
 PD_END_DECLS
 
 #endif

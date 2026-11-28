@@ -13,8 +13,8 @@
 #include <yutil.h>
 #include <pandagl.h>
 
-void pd_paint_background(pd_context_t *ctx, const pd_background_t *bg,
-                         const pd_rect_t *box)
+static void paint_background(pd_context_t *ctx, const pd_background_t *bg,
+                             const pd_rect_t *box, const pd_border_t *border)
 {
         double scale;
         pd_canvas_t canvas, buffer;
@@ -29,7 +29,20 @@ void pd_paint_background(pd_context_t *ctx, const pd_background_t *bg,
         rect.y -= ctx->rect.y;
         pd_canvas_init(&buffer);
         pd_canvas_quote(&canvas, &ctx->canvas, &rect);
-        pd_canvas_fill(&canvas, bg->color);
+        if (border) {
+                pd_rect_t fill = *box;
+                unsigned int radii[4];
+
+                fill.x -= ctx->rect.x;
+                fill.y -= ctx->rect.y;
+                radii[0] = border->top_left_radius;
+                radii[1] = border->top_right_radius;
+                radii[2] = border->bottom_right_radius;
+                radii[3] = border->bottom_left_radius;
+                pd_canvas_fill_rounded(&ctx->canvas, bg->color, &fill, radii);
+        } else {
+                pd_canvas_fill(&canvas, bg->color);
+        }
         if (!bg->image) {
                 return;
         }
@@ -75,6 +88,33 @@ void pd_paint_background(pd_context_t *ctx, const pd_background_t *bg,
         /* 计算相对于绘制区域的坐标 */
         x += read_rect.x + box->x - ctx->rect.x;
         y += read_rect.y + box->y - ctx->rect.y;
-        pd_canvas_mix(&ctx->canvas, &canvas, x, y, bg->color.a < 255);
+        if (border) {
+                pd_rect_t fill = *box;
+                unsigned int radii[4];
+
+                fill.x -= ctx->rect.x;
+                fill.y -= ctx->rect.y;
+                radii[0] = border->top_left_radius;
+                radii[1] = border->top_right_radius;
+                radii[2] = border->bottom_right_radius;
+                radii[3] = border->bottom_left_radius;
+                pd_canvas_mix_rounded(&ctx->canvas, &canvas, x, y,
+                                      bg->color.a < 255, &fill, radii);
+        } else {
+                pd_canvas_mix(&ctx->canvas, &canvas, x, y, bg->color.a < 255);
+        }
         pd_canvas_destroy(&buffer);
+}
+
+void pd_paint_background(pd_context_t *ctx, const pd_background_t *bg,
+                         const pd_rect_t *box)
+{
+        paint_background(ctx, bg, box, NULL);
+}
+
+void pd_paint_background_rounded(pd_context_t *ctx, const pd_background_t *bg,
+                                 const pd_rect_t *box,
+                                 const pd_border_t *border)
+{
+        paint_background(ctx, bg, box, border);
 }

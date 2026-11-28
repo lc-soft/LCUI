@@ -524,6 +524,212 @@ int pd_canvas_fill_rect(pd_canvas_t *canvas, pd_color_t color, pd_rect_t rect)
         return 0;
 }
 
+/* Area coverage of a rounded-rect corner. The pixel is sampled on a 4x4 grid:
+ * a linear distance ramp (1 - d) leaves visible facets on small circles, while
+ * averaging sub-samples reproduces the true covered fraction. */
+static double rounded_coverage(double px, double py, double w, double h,
+                               const unsigned int radii[4])
+{
+        double cx, cy, r, dx, dy;
+        int i, j, hits = 0;
+
+        if (px < radii[0] && py < radii[0]) {
+                cx = cy = r = radii[0];
+        } else if (px > w - radii[1] && py < radii[1]) {
+                cx = w - radii[1];
+                cy = r = radii[1];
+        } else if (px > w - radii[2] && py > h - radii[2]) {
+                cx = w - radii[2];
+                cy = h - radii[2];
+                r = radii[2];
+        } else if (px < radii[3] && py > h - radii[3]) {
+                cx = radii[3];
+                cy = h - radii[3];
+                r = radii[3];
+        } else {
+                return 1.0;
+        }
+        if (r <= 0.0) {
+                return 1.0;
+        }
+        px -= 0.5;
+        py -= 0.5;
+        for (j = 0; j < 4; ++j) {
+                for (i = 0; i < 4; ++i) {
+                        dx = px + (i + 0.5) / 4.0 - cx;
+                        dy = py + (j + 0.5) / 4.0 - cy;
+                        if (dx * dx + dy * dy <= r * r) {
+                                ++hits;
+                        }
+                }
+        }
+        return hits / 16.0;
+}
+
+/* Blend one source pixel over one destination pixel with an extra coverage
+ * factor, matching the semantics of pd_canvas_mix(). */
+static void pd_canvas_mix_pixel(pd_canvas_t *dst, const pd_canvas_t *src,
+                                int dx, int dy, int sx, int sy, double cov,
+                                bool with_alpha)
+{
+        pd_color_t *d = pd_canvas_pixel_at(dst, dx, dy);
+        const pd_color_t *s;
+        uint8_t a;
+
+        if (sx < 0 || sy < 0 || sx >= (int)src->width ||
+            sy >= (int)src->height || cov <= 0.0) {
+                return;
+        }
+        s = pd_canvas_pixel_at(src, sx, sy);
+        if (src->color_type == PD_COLOR_TYPE_RGB888) {
+                if (cov < 1.0) {
+                        return;
+                }
+                memcpy(d, s, 3);
+                return;
+        }
+        a = (uint8_t)(s->a * (src->opacity < 1.0 ? src->opacity : 1.0) * cov);
+        if (a == 0) {
+                return;
+        }
+        if (dst->color_type == PD_COLOR_TYPE_ARGB8888) {
+                pd_color_t px = *s;
+
+                px.a = a;
+                if (with_alpha) {
+                        pd_over_pixel(d, &px, 1.0);
+                } else {
+                        pd_blend_pixel(d, &px, a);
+                }
+        } else {
+                unsigned char *p = (unsigned char *)d;
+
+                p[0] = _pd_alpha_blend(p[0], s->b, a);
+                p[1] = _pd_alpha_blend(p[1], s->g, a);
+                p[2] = _pd_alpha_blend(p[2], s->r, a);
+        }
+}
+
+int pd_canvas_mix_rounded(pd_canvas_t *dst, const pd_canvas_t *src, int left,
+                          int top, bool with_alpha, const pd_rect_t *clip,
+                          const unsigned int radii[4])
+{
+        int y, i, lw, rw, limit;
+        unsigned int r[4] = { radii[0], radii[1], radii[2], radii[3] };
+        pd_canvas_t sub;
+        pd_rect_t src_rect;
+
+        if (!pd_canvas_is_valid(dst) || !pd_canvas_is_valid(src) ||
+            clip->width < 1 || clip->height < 1) {
+                return -1;
+        }
+        limit = (clip->width < clip->height ? clip->width : clip->height) / 2;
+        for (i = 0; i < 4; ++i) {
+                if (r[i] > (unsigned int)limit) {
+                        r[i] = (unsigned int)limit;
+                }
+        }
+        for (y = 0; y < clip->height; ++y) {
+                double py = y + 0.5;
+
+                lw = py < r[0] ? (int)r[0]
+                               : (py > clip->height - r[3] ? (int)r[3] : 0);
+                rw = py < r[1] ? (int)r[1]
+                               : (py > clip->height - r[2] ? (int)r[2] : 0);
+                if (clip->width - rw > lw) {
+                        src_rect.x = clip->x + lw - left;
+                        src_rect.y = clip->y + y - top;
+                        src_rect.width = clip->width - rw - lw;
+                        src_rect.height = 1;
+                        pd_canvas_quote(&sub, (pd_canvas_t *)src, &src_rect);
+                        pd_canvas_mix(dst, &sub, clip->x + lw, clip->y + y,
+                                      with_alpha);
+                }
+                for (i = 0; i < lw; ++i) {
+                        double cov = rounded_coverage(i + 0.5, py, clip->width,
+                                                      clip->height, r);
+
+                        pd_canvas_mix_pixel(dst, src, clip->x + i, clip->y + y,
+                                            clip->x + i - left,
+                                            clip->y + y - top, cov, with_alpha);
+                }
+                for (i = clip->width - rw; i < clip->width; ++i) {
+                        double cov = rounded_coverage(i + 0.5, py, clip->width,
+                                                      clip->height, r);
+
+                        pd_canvas_mix_pixel(dst, src, clip->x + i, clip->y + y,
+                                            clip->x + i - left,
+                                            clip->y + y - top, cov, with_alpha);
+                }
+        }
+        return 0;
+}
+
+int pd_canvas_fill_rounded(pd_canvas_t *canvas, pd_color_t color,
+                           const pd_rect_t *rect, const unsigned int radii[4])
+{
+        int y, i, lw, rw, limit;
+        unsigned int r[4] = { radii[0], radii[1], radii[2], radii[3] };
+        pd_rect_t span;
+
+        if (!pd_canvas_is_valid(canvas) || rect->width < 1 ||
+            rect->height < 1) {
+                return -1;
+        }
+        limit = (rect->width < rect->height ? rect->width : rect->height) / 2;
+        for (i = 0; i < 4; ++i) {
+                if (r[i] > (unsigned int)limit) {
+                        r[i] = (unsigned int)limit;
+                }
+        }
+        for (y = 0; y < rect->height; ++y) {
+                double py = y + 0.5;
+
+                lw = py < r[0] ? (int)r[0]
+                               : (py > rect->height - r[3] ? (int)r[3] : 0);
+                rw = py < r[1] ? (int)r[1]
+                               : (py > rect->height - r[2] ? (int)r[2] : 0);
+                if (rect->width - rw > lw) {
+                        span.x = rect->x + lw;
+                        span.y = rect->y + y;
+                        span.width = rect->width - rw - lw;
+                        span.height = 1;
+                        pd_canvas_fill_rect(canvas, color, span);
+                }
+                for (i = 0; i < lw; ++i) {
+                        double cov = rounded_coverage(i + 0.5, py, rect->width,
+                                                      rect->height, r);
+                        pd_color_t c = color;
+
+                        if (cov <= 0.0) {
+                                continue;
+                        }
+                        c.a = (uint8_t)(c.a * cov);
+                        span.x = rect->x + i;
+                        span.y = rect->y + y;
+                        span.width = 1;
+                        span.height = 1;
+                        pd_canvas_fill_rect(canvas, c, span);
+                }
+                for (i = rect->width - rw; i < rect->width; ++i) {
+                        double cov = rounded_coverage(i + 0.5, py, rect->width,
+                                                      rect->height, r);
+                        pd_color_t c = color;
+
+                        if (cov <= 0.0) {
+                                continue;
+                        }
+                        c.a = (uint8_t)(c.a * cov);
+                        span.x = rect->x + i;
+                        span.y = rect->y + y;
+                        span.width = 1;
+                        span.height = 1;
+                        pd_canvas_fill_rect(canvas, c, span);
+                }
+        }
+        return 0;
+}
+
 int pd_canvas_clear_rect(pd_canvas_t *canvas, pd_color_t color, pd_rect_t rect)
 {
         int x, y;

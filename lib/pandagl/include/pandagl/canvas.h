@@ -106,6 +106,20 @@ PD_PUBLIC int pd_canvas_fill_rect(pd_canvas_t *canvas, pd_color_t color,
 PD_PUBLIC int pd_canvas_clear_rect(pd_canvas_t *canvas, pd_color_t color,
                                    pd_rect_t rect);
 
+/* Fill a rectangle whose corners are rounded, compositing the colour inside
+ * and leaving everything outside the arcs untouched. `radii` holds the
+ * top-left, top-right, bottom-right and bottom-left radius. */
+PD_PUBLIC int pd_canvas_fill_rounded(pd_canvas_t *canvas, pd_color_t color,
+                                     const pd_rect_t *rect,
+                                     const unsigned int radii[4]);
+
+/* Composite a canvas at (left, top) clipped to the rounded rectangle `clip`.
+ * The arcs are anti-aliased; pixels outside them are left untouched. */
+PD_PUBLIC int pd_canvas_mix_rounded(pd_canvas_t *dst, const pd_canvas_t *src,
+                                    int left, int top, bool with_alpha,
+                                    const pd_rect_t *clip,
+                                    const unsigned int radii[4]);
+
 PD_INLINE int pd_canvas_fill(pd_canvas_t *canvas, pd_color_t color)
 {
         pd_rect_t rect = { 0, 0, canvas->width, canvas->height };

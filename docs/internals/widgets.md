@@ -556,3 +556,24 @@ ui_mutation_observer_observe(observer, w, options);        /* 观察自身 */
 
 测试：`tests/integration/test_textinput.c`、`test_textinput_edit.c`；
 可视诊断：`tests/previews/preview_textinput_edit.c`。
+
+## 绘制语义与图层
+
+- **绘制即合成**：`pd_canvas_fill_rect()` / `pd_canvas_fill()` 执行 source-over；
+  `pd_canvas_clear_rect()` / `pd_canvas_clear()` 执行替换，只用于初始化表面。
+  `proto->paint`、背景、边框、文字背景都不得调用 `clear*`，否则会擦掉下层内容。
+- **`self_graph` 只在两种情况下存在**：`opacity < 1`（组透明度必须整层只应用一次）
+  和 `box-shadow`。其余部件直接画进目标画布，不再分配临时图层。
+- **`content_graph` 用于裁剪子内容**：有圆角时创建，子部件画进该层，再按圆角裁剪合成
+  回父级。部件自身的实体背景和背景图由 `pd_canvas_fill_rounded()` /
+  `pd_canvas_mix_rounded()` 直接裁剪，不需要图层。
+- **圆角裁剪是覆盖率式的**：`draw_border_corner()` 只在独立图层（未引用的画布）里清
+  弧外 alpha；直画目标一律不动，判断依据是 `!dst->quote.is_valid`。
+- **Win32 呈现只提交画过的矩形**：`ptk_window_end_paint()` 收集矩形，
+  `ptk_window_present()` 用 `SetDIBitsToDevice` 单次传输；`WM_PAINT` 置
+  `needs_full_present`，下一帧整窗提交。
+- **圆角边缘用面积采样**：`rounded_coverage()` 在边界像素上做 4×4 子采样；线性
+  `1 - d` 近似会在圆的切点处产生台阶感。
+- **零宽度边框不绘制**：`pd_paint_border()` 在四边宽度都为 0 时直接返回，否则会在
+  背景自己的弧上再叠一圈 AA，边缘变脏。
+- 性能基准与实测数据见 `docs/testing/render-bench.md`。

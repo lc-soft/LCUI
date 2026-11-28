@@ -14,7 +14,15 @@
 #include <ui/metrics.h>
 #include "ui_widget_border.h"
 
-static void ui_widget_compute_border(ui_widget_t *w, pd_border_t *b)
+bool ui_widget_has_round_border(ui_widget_t *w)
+{
+        const css_computed_style_t *s = &w->computed_style;
+
+        return s->border_top_left_radius || s->border_top_right_radius ||
+               s->border_bottom_left_radius || s->border_bottom_right_radius;
+}
+
+void ui_widget_get_border(ui_widget_t *w, pd_border_t *b)
 {
         css_computed_style_t *s = &w->computed_style;
         float r = y_min(w->border_box.width, w->border_box.height) / 2.0f;
@@ -49,7 +57,7 @@ void ui_widget_paint_border(ui_widget_t *w, pd_context_t *ctx,
         box.y = style->border_box.y - style->canvas_box.y;
         box.width = style->border_box.width;
         box.height = style->border_box.height;
-        ui_widget_compute_border(w, &border);
+        ui_widget_get_border(w, &border);
         pd_paint_border(ctx, &border, &box);
 }
 
@@ -63,6 +71,6 @@ void ui_widget_crop_content(ui_widget_t *w, pd_context_t *ctx,
         box.y = style->border_box.y - style->canvas_box.y;
         box.width = style->border_box.width;
         box.height = style->border_box.height;
-        ui_widget_compute_border(w, &border);
+        ui_widget_get_border(w, &border);
         pd_crop_border_content(ctx, &border, &box);
 }

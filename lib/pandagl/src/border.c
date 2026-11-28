@@ -92,7 +92,11 @@ static int draw_border_corner(pd_canvas_t *dst, int bound_left, int bound_top,
         double inner_ellipse_limit =
             flags->is_bottom ? circle_center_y + radius_y : split_center_y;
         int split_sign = flags->is_right == flags->is_bottom ? -1 : 1;
+        bool clear_outside;
 
+        /* Only an isolated layer may erase pixels outside the arc; a widget
+         * painting straight into the target must leave them untouched. */
+        clear_outside = !dst->quote.is_valid;
         /* Get the actual rectangle that can be drawn */
         pd_canvas_get_quote_rect(dst, &rect);
         dst = pd_canvas_get_quote_source(dst);
@@ -147,8 +151,13 @@ static int draw_border_corner(pd_canvas_t *dst, int bound_left, int bound_top,
                         inner_xi = y_min(right, (int)inner_x + (int)radius / 2);
                         x = 0;
                         p = pd_canvas_pixel_at(dst, rect.x, rect.y + y);
-                        for (; x < outer_xi; ++x, ++p) {
-                                p->alpha = 0;
+                        if (clear_outside) {
+                                for (; x < outer_xi; ++x, ++p) {
+                                        p->alpha = 0;
+                                }
+                        } else {
+                                x = outer_xi;
+                                p += outer_xi;
                         }
                 }
                 for (; x < (flags->is_right ? outer_xi : inner_xi); ++x, ++p) {
@@ -172,7 +181,9 @@ static int draw_border_corner(pd_canvas_t *dst, int bound_left, int bound_top,
                                 if (flags->is_right) {
                                         break;
                                 }
-                                p->alpha = 0;
+                                if (clear_outside) {
+                                        p->alpha = 0;
+                                }
                                 continue;
                         }
                         if (x < split_x) {
@@ -183,20 +194,29 @@ static int draw_border_corner(pd_canvas_t *dst, int bound_left, int bound_top,
                                                         : xline->color;
                         }
                         if (outer_d >= 0) {
-                                if (inner_d - outer_d >= 0.5) {
-                                        *p = color;
+                                pd_color_t edge = color;
+
+                                edge.a =
+                                    (uint8_t)(edge.a *
+                                              (1.0 - (outer_d - (int)outer_d)));
+                                if (edge.a > 0) {
+                                        pd_over_pixel(p, &edge, 1.0);
                                 }
-                                p->a = smooth_left_pixel(p, outer_d);
                         } else if (inner_d >= (flags->is_right ? 0.5 : 1.0)) {
                                 pd_over_pixel(p, &color, 1.0);
                         } else if (inner_d >= 0) {
-                                color.a = smooth_right_pixel(&color, inner_d);
-                                pd_over_pixel(p, &color, 1.0);
+                                pd_color_t edge = color;
+
+                                edge.a = (uint8_t)(edge.a *
+                                                   (inner_d - (int)inner_d));
+                                if (edge.a > 0) {
+                                        pd_over_pixel(p, &edge, 1.0);
+                                }
                         } else if (!flags->is_right) {
                                 break;
                         }
                 }
-                if (flags->is_right) {
+                if (flags->is_right && clear_outside) {
                         for (; x < right; ++x, ++p) {
                                 p->alpha = 0;
                         }
@@ -376,6 +396,12 @@ int pd_paint_border(pd_context_t *ctx, const pd_border_t *border,
         int br_width = y_max(border->bottom_right_radius, border->right.width);
         int br_height =
             y_max(border->bottom_right_radius, border->bottom.width);
+        /* A border without width draws nothing. Painting it anyway would add a
+         * second anti-aliased ring over the background's own rounded edge. */
+        if (border->top.width == 0 && border->right.width == 0 &&
+            border->bottom.width == 0 && border->left.width == 0) {
+                return 0;
+        }
         struct {
                 pd_corner_flags_t flags;
                 int x, y;

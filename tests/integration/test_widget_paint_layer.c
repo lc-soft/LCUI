@@ -109,11 +109,48 @@ static void test_translucent_border_blends(void)
         ui_widget_destroy(box);
 }
 
+/* The rounded border draws its arcs over the widget background inside the
+ * layer. It must composite there, not replace the pixel, or the border loses
+ * the background's alpha and the edge turns into a translucent colour. */
+static void test_rounded_border_composites_over_background(void)
+{
+        ui_widget_t *box = ui_create_widget(NULL);
+
+        ui_widget_resize(ui_root(), 100, 100);
+        ui_widget_set_style_string(ui_root(), "background-color", "#ffffff");
+        ui_widget_set_style_string(box, "position", "absolute");
+        ui_widget_set_style_string(box, "background-color", "#202020");
+        ui_widget_set_style_string(box, "border-style", "solid");
+        ui_widget_set_style_string(box, "border-width", "2px");
+        ui_widget_set_style_string(box, "border-color",
+                                   "rgba(255, 255, 255, 0.5)");
+        ui_widget_set_style_string(box, "border-radius", "10px");
+        ui_widget_resize(box, 60, 60);
+        ui_widget_move(box, 10, 10);
+        ui_widget_append(ui_root(), box);
+        ui_update();
+
+        reset_canvas(100, 100, pd_rgb(255, 255, 255));
+        render_root();
+        {
+                pd_color_t edge = pixel_at(20, 11);
+
+                ctest_equal_bool(
+                    "rounded border should keep the background alpha",
+                    edge.a == 255, true);
+                ctest_equal_bool(
+                    "rounded border should blend with the background",
+                    edge.r > 100 && edge.r < 200, true);
+        }
+        ui_widget_destroy(box);
+}
+
 void test_widget_paint_layer(void)
 {
         lcui_init();
         test_translucent_background_blends();
         test_translucent_border_blends();
+        test_rounded_border_composites_over_background();
         pd_canvas_destroy(&canvas);
         lcui_destroy();
 }

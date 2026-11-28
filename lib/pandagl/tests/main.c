@@ -12,6 +12,7 @@
 #include <ctest.h>
 
 extern void test_pandagl_canvas_mix(void);
+extern void test_pandagl_border(void);
 extern void test_pandagl_canvas_mix_equivalence(void);
 extern void test_pandagl_image_reader(void);
 extern void test_pandagl_image_memory_reader(void);
@@ -27,6 +28,7 @@ extern void test_pandagl_text_decoration(void);
 static const ctest_suite_t suites[] = {
         { "pandagl/canvas rotate", test_pandagl_canvas_rotate },
         { "pandagl/canvas mask", test_pandagl_mask_composite },
+        { "pandagl/border", test_pandagl_border },
         { "pandagl/canvas mix", test_pandagl_canvas_mix },
         { "pandagl/canvas mix equivalence",
           test_pandagl_canvas_mix_equivalence },
