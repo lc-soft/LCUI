@@ -56,9 +56,10 @@ struct ptk_window {
         HICON hicon_big;
 
         ptk_window_render_mode_t mode;
-        HDC hdc_fb;
         HDC hdc_client;
-        HBITMAP fb_bmp;
+        /** list_t<pd_rect_t> painted since the last present */
+        list_t rects;
+        bool needs_full_present;
         bool is_ready;
         pd_canvas_t fb;
         list_node_t node;
@@ -277,17 +278,11 @@ ptk_window_t *ptk_find_window(void *handle)
 
 static void ptk_window_on_size(ptk_window_t *wnd, int width, int height)
 {
-        HBITMAP old_bmp;
-
         if (wnd->width == width && wnd->height == height) {
                 return;
         }
         pd_canvas_create(&wnd->fb, width, height);
-        wnd->fb_bmp = CreateCompatibleBitmap(wnd->hdc_client, width, height);
-        old_bmp = (HBITMAP)SelectObject(wnd->hdc_fb, wnd->fb_bmp);
-        if (old_bmp) {
-                DeleteObject(old_bmp);
-        }
+        wnd->needs_full_present = true;
         wnd->width = width;
         wnd->height = height;
 }
@@ -392,6 +387,7 @@ static LRESULT CALLBACK ptk_window_process(HWND hwnd, UINT msg, WPARAM arg1,
         case WM_PAINT: {
                 PAINTSTRUCT ps;
 
+                wnd->needs_full_present = true;
                 e.type = PTK_EVENT_PAINT;
                 BeginPaint(hwnd, &ps);
                 e.paint.rect.x = ps.rcPaint.left;
@@ -411,14 +407,8 @@ static LRESULT CALLBACK ptk_window_process(HWND hwnd, UINT msg, WPARAM arg1,
                         list_unlink(&win32_app.windows, &wnd->node);
                         wnd->width = 0;
                         wnd->height = 0;
-                        if (wnd->fb_bmp) {
-                                DeleteObject(wnd->fb_bmp);
-                        }
+                        list_destroy(&wnd->rects, free);
                         if (wnd->hwnd) {
-                                if (wnd->hdc_fb) {
-                                        /* DeleteDC only for CreateDC */
-                                        DeleteDC(wnd->hdc_fb);
-                                }
                                 if (wnd->hdc_client) {
                                         /* ReleaseDC only for GetDC */
                                         ReleaseDC(wnd->hwnd, wnd->hdc_client);
@@ -433,8 +423,6 @@ static LRESULT CALLBACK ptk_window_process(HWND hwnd, UINT msg, WPARAM arg1,
                                 wnd->hicon_big = NULL;
                         }
                         wnd->hwnd = NULL;
-                        wnd->fb_bmp = NULL;
-                        wnd->hdc_fb = NULL;
                         wnd->hdc_client = NULL;
                         pd_canvas_destroy(&wnd->fb);
                         free(wnd);
@@ -560,9 +548,9 @@ ptk_window_t *ptk_window_create(const wchar_t *title, int x, int y, int width,
         }
         wnd->mode = PTK_RENDER_MODE_BIT_BLT;
         wnd->hwnd = NULL;
-        wnd->hdc_fb = NULL;
         wnd->hdc_client = NULL;
-        wnd->fb_bmp = NULL;
+        list_create(&wnd->rects);
+        wnd->needs_full_present = true;
         wnd->is_ready = false;
         wnd->cursor = PTK_CURSOR_AUTO;
         wnd->hcursor = LoadCursorW(NULL, IDC_ARROW);
@@ -605,19 +593,6 @@ ptk_window_t *ptk_window_create(const wchar_t *title, int x, int y, int width,
                 format_error_message(err, errmsg, 256);
                 logger_error("[win32-app] GetDC failed, error %d: %ls\n", err,
                              errmsg);
-                DestroyWindow(wnd->hwnd);
-                list_unlink(&win32_app.windows, &wnd->node);
-                free(wnd);
-                return NULL;
-        }
-        wnd->hdc_fb = CreateCompatibleDC(wnd->hdc_client);
-        if (!wnd->hdc_fb) {
-                err = GetLastError();
-                format_error_message(err, errmsg, 256);
-                logger_error(
-                    "[win32-app] CreateCompatibleDC failed, error %d: %ls\n",
-                    err, errmsg);
-                ReleaseDC(wnd->hwnd, wnd->hdc_client);
                 DestroyWindow(wnd->hwnd);
                 list_unlink(&win32_app.windows, &wnd->node);
                 free(wnd);
@@ -1012,6 +987,10 @@ ptk_window_paint_t *ptk_window_begin_paint(ptk_window_t *wnd, pd_rect_t *rect)
 
 void ptk_window_end_paint(ptk_window_t *wnd, ptk_window_paint_t *paint)
 {
+        pd_rect_t *rect = malloc(sizeof(pd_rect_t));
+
+        *rect = paint->rect;
+        list_append(&wnd->rects, rect);
         pd_context_destroy(paint);
 }
 
@@ -1027,37 +1006,73 @@ bench_present_diag_t bench_present_diag_snapshot(void)
 }
 #endif
 
-void ptk_window_present(ptk_window_t *wnd)
+/* Push one rectangle of the framebuffer to the client area. SetDIBitsToDevice
+ * copies straight from the canvas, so the pixel data reaches GDI in a single
+ * transfer instead of an extra SetBitmapBits pass through an HBITMAP. */
+static void ptk_window_present_rect(ptk_window_t *wnd, const pd_rect_t *rect,
+                                    const BITMAPINFO *bmi)
 {
+        const uint8_t *bits;
         RECT client_rect;
 #ifdef LCUI_RENDER_BENCH_DIAG
         uint64_t start = bench_diag_now();
-        uint64_t blit_start;
 #endif
 
-        SetBitmapBits(wnd->fb_bmp, (DWORD)wnd->fb.mem_size, wnd->fb.bytes);
-#ifdef LCUI_RENDER_BENCH_DIAG
-        blit_start = bench_diag_now();
-        ++present_diag.uploads;
-        present_diag.upload_bytes += (DWORD)wnd->fb.mem_size;
-        present_diag.upload_ticks += blit_start - start;
-#endif
-        switch (wnd->mode) {
-        case PTK_RENDER_MODE_STRETCH_BLT:
+        if (rect->width < 1 || rect->height < 1) {
+                return;
+        }
+        bits = (const uint8_t *)wnd->fb.bytes +
+               (size_t)rect->y * wnd->fb.bytes_per_row;
+        if (wnd->mode == PTK_RENDER_MODE_STRETCH_BLT) {
                 GetClientRect(wnd->hwnd, &client_rect);
-                StretchBlt(wnd->hdc_client, 0, 0, client_rect.right,
-                           client_rect.bottom, wnd->hdc_fb, 0, 0, wnd->width,
-                           wnd->height, SRCCOPY);
-                break;
-        case PTK_RENDER_MODE_BIT_BLT:
-        default:
-                BitBlt(wnd->hdc_client, 0, 0, wnd->width, wnd->height,
-                       wnd->hdc_fb, 0, 0, SRCCOPY);
-                break;
+                StretchDIBits(wnd->hdc_client, 0, 0, client_rect.right,
+                              client_rect.bottom, rect->x, 0, rect->width,
+                              rect->height, bits, bmi, DIB_RGB_COLORS, SRCCOPY);
+        } else {
+                SetDIBitsToDevice(wnd->hdc_client, rect->x, rect->y,
+                                  rect->width, rect->height, rect->x, 0, 0,
+                                  rect->height, bits, bmi, DIB_RGB_COLORS);
         }
 #ifdef LCUI_RENDER_BENCH_DIAG
-        present_diag.blit_ticks += bench_diag_now() - blit_start;
+        ++present_diag.uploads;
+        present_diag.upload_bytes += (uint64_t)rect->width * rect->height * 4;
+        present_diag.upload_ticks += bench_diag_now() - start;
 #endif
+}
+
+void ptk_window_present(ptk_window_t *wnd)
+{
+        BITMAPINFO bmi;
+        list_t rects;
+        list_node_t *node;
+
+        if (!wnd->hwnd || wnd->width < 1 || wnd->height < 1) {
+                return;
+        }
+        if (wnd->rects.length < 1 && !wnd->needs_full_present) {
+                return;
+        }
+        memset(&bmi, 0, sizeof(bmi));
+        bmi.bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
+        bmi.bmiHeader.biWidth = wnd->width;
+        /* Negative height marks a top-down DIB, matching the canvas layout. */
+        bmi.bmiHeader.biHeight = -wnd->height;
+        bmi.bmiHeader.biPlanes = 1;
+        bmi.bmiHeader.biBitCount = 32;
+        bmi.bmiHeader.biCompression = BI_RGB;
+        list_create(&rects);
+        list_concat(&rects, &wnd->rects);
+        if (wnd->needs_full_present) {
+                pd_rect_t full = { 0, 0, wnd->width, wnd->height };
+
+                ptk_window_present_rect(wnd, &full, &bmi);
+                wnd->needs_full_present = false;
+        } else {
+                for (list_each(node, &rects)) {
+                        ptk_window_present_rect(wnd, node->data, &bmi);
+                }
+        }
+        list_destroy(&rects, free);
         ValidateRect(wnd->hwnd, NULL);
 }
 
