@@ -41,7 +41,7 @@ static void check_widget_opactiy(void)
 
         pd_canvas_init(&canvas);
         pd_canvas_create(&canvas, rect.width, rect.height);
-        pd_canvas_fill(&canvas, bgcolor);
+        pd_canvas_clear(&canvas, bgcolor);
 
         ui_metrics.dpi = 96;
 

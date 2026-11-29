@@ -27,13 +27,13 @@ int main(void)
         rect.y = 0;
         rect.width = 160;
         rect.height = 40;
-        pd_canvas_fill_rect(&canvas, pd_rgb(255, 221, 0), rect);
+        pd_canvas_clear_rect(&canvas, pd_rgb(255, 221, 0), rect);
         rect.y += 40;
-        pd_canvas_fill_rect(&canvas, pd_rgb(102, 204, 0), rect);
+        pd_canvas_clear_rect(&canvas, pd_rgb(102, 204, 0), rect);
         rect.y += 40;
-        pd_canvas_fill_rect(&canvas, pd_rgb(0, 153, 255), rect);
+        pd_canvas_clear_rect(&canvas, pd_rgb(0, 153, 255), rect);
         rect.y += 40;
-        pd_canvas_fill_rect(&canvas, pd_rgb(255, 51, 0), rect);
+        pd_canvas_clear_rect(&canvas, pd_rgb(255, 51, 0), rect);
         color.red = 255;
         color.green = 255;
         color.blue = 255;
@@ -41,7 +41,7 @@ int main(void)
         pd_canvas_create(&fore_canvas, 15, 30);
         for (i = 0; i < 10; ++i) {
                 color.alpha = (unsigned char)(255 * (i + 1) / 10.0);
-                pd_canvas_fill(&fore_canvas, color);
+                pd_canvas_clear(&fore_canvas, color);
                 for (j = 0; j < 4; ++j) {
                         pd_canvas_mix(&canvas, &fore_canvas, 5 + i * 15,
                                       5 + j * 40, true);

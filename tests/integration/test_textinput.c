@@ -33,7 +33,7 @@ static void render_root_canvas(pd_canvas_t *canvas)
 
         pd_canvas_init(canvas);
         pd_canvas_create(canvas, SEL_TEST_W, SEL_TEST_H);
-        pd_canvas_fill(canvas, pd_rgb(255, 255, 255));
+        pd_canvas_clear(canvas, pd_rgb(255, 255, 255));
         memset(&paint, 0, sizeof(paint));
         paint.rect = rect;
         pd_canvas_init(&paint.canvas);

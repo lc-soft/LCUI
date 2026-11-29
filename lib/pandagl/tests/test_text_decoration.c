@@ -44,7 +44,7 @@ static void render_text(pd_text_t *text, pd_canvas_t *canvas, int width,
 
         pd_canvas_init(canvas);
         pd_canvas_create(canvas, width, height);
-        pd_canvas_fill(canvas, TEST_BACKGROUND);
+        pd_canvas_clear(canvas, TEST_BACKGROUND);
         pd_text_render_to(text, area, pos, canvas);
 }
 
@@ -227,10 +227,10 @@ static void should_repaint_underline_outside_line_box_partially(void)
 
         pd_canvas_init(&partial);
         pd_canvas_create(&partial, 128, 64);
-        pd_canvas_fill(&partial, TEST_BACKGROUND);
+        pd_canvas_clear(&partial, TEST_BACKGROUND);
         pd_canvas_init(&full);
         pd_canvas_create(&full, 128, 64);
-        pd_canvas_fill(&full, TEST_BACKGROUND);
+        pd_canvas_clear(&full, TEST_BACKGROUND);
         pd_rects_clear(&text->dirty_rects);
         list_create(&dirty_rects);
         pd_text_set_underline(text, true, 4, 2);
@@ -238,7 +238,7 @@ static void should_repaint_underline_outside_line_box_partially(void)
         for (list_each(node, &dirty_rects)) {
                 pd_rect_t *rect = node->data;
 
-                pd_canvas_fill_rect(&partial, TEST_BACKGROUND, *rect);
+                pd_canvas_clear_rect(&partial, TEST_BACKGROUND, *rect);
                 pd_text_render_to(text, *rect, pos, &partial);
         }
         pd_text_render_to(text, area, pos, &full);
@@ -251,13 +251,13 @@ static void should_repaint_underline_outside_line_box_partially(void)
             count_different_pixels(&partial, &full), 0);
         pd_rects_clear(&dirty_rects);
 
-        pd_canvas_fill(&full, TEST_BACKGROUND);
+        pd_canvas_clear(&full, TEST_BACKGROUND);
         pd_text_set_underline(text, true, 12, 4);
         pd_text_update(text, &dirty_rects);
         for (list_each(node, &dirty_rects)) {
                 pd_rect_t *rect = node->data;
 
-                pd_canvas_fill_rect(&partial, TEST_BACKGROUND, *rect);
+                pd_canvas_clear_rect(&partial, TEST_BACKGROUND, *rect);
                 pd_text_render_to(text, *rect, pos, &partial);
         }
         pd_text_render_to(text, area, pos, &full);
@@ -265,13 +265,13 @@ static void should_repaint_underline_outside_line_box_partially(void)
                         count_different_pixels(&partial, &full), 0);
         pd_rects_clear(&dirty_rects);
 
-        pd_canvas_fill(&full, TEST_BACKGROUND);
+        pd_canvas_clear(&full, TEST_BACKGROUND);
         pd_text_set_underline(text, true, -24, 2);
         pd_text_update(text, &dirty_rects);
         for (list_each(node, &dirty_rects)) {
                 pd_rect_t *rect = node->data;
 
-                pd_canvas_fill_rect(&partial, TEST_BACKGROUND, *rect);
+                pd_canvas_clear_rect(&partial, TEST_BACKGROUND, *rect);
                 pd_text_render_to(text, *rect, pos, &partial);
         }
         pd_text_render_to(text, area, pos, &full);
@@ -280,13 +280,13 @@ static void should_repaint_underline_outside_line_box_partially(void)
             count_different_pixels(&partial, &full), 0);
         pd_rects_clear(&dirty_rects);
 
-        pd_canvas_fill(&full, TEST_BACKGROUND);
+        pd_canvas_clear(&full, TEST_BACKGROUND);
         pd_text_set_underline(text, false, -24, 2);
         pd_text_update(text, &dirty_rects);
         for (list_each(node, &dirty_rects)) {
                 pd_rect_t *rect = node->data;
 
-                pd_canvas_fill_rect(&partial, TEST_BACKGROUND, *rect);
+                pd_canvas_clear_rect(&partial, TEST_BACKGROUND, *rect);
                 pd_text_render_to(text, *rect, pos, &partial);
         }
         pd_text_render_to(text, area, pos, &full);

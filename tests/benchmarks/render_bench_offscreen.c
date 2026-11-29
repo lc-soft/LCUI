@@ -10,7 +10,7 @@ static void render_frame(ui_widget_t *root, pd_context_t *paint,
         start = bench_now_ns();
         ui_update();
         updated = bench_now_ns();
-        pd_canvas_fill(&paint->canvas, pd_argb(0, 0, 0, 0));
+        pd_canvas_clear(&paint->canvas, pd_argb(0, 0, 0, 0));
         cleared = bench_now_ns();
         frame->widgets = ui_widget_render(root, paint);
         end = bench_now_ns();

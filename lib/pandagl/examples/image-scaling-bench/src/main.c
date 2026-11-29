@@ -31,7 +31,7 @@ int main(int argc, char **argv)
                 return -2;
         }
         t_color.value = 0xffaa5500;
-        pd_canvas_fill(&g_src, t_color);
+        pd_canvas_clear(&g_src, t_color);
         logger_info("%-20s%-20s%s\n", "image size\\method", "Graph_Zoom()",
                     "Graph_ZoomBilinear()");
         for (i = 0; i < sizeof(resx) / sizeof(int); i++) {

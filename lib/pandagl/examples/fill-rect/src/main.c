@@ -29,7 +29,7 @@ int main(void)
                         rect.y = i * 25;
                         rect.width = 25;
                         rect.height = 25;
-                        pd_canvas_fill_rect(&canvas, color, rect);
+                        pd_canvas_clear_rect(&canvas, color, rect);
                 }
         }
         pd_write_png_file("test_fill_rect.png", &canvas);

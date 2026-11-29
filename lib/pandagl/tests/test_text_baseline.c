@@ -126,7 +126,7 @@ static void render_and_scan(pd_text_t *text, const wchar_t *content,
 
         pd_canvas_init(&canvas);
         pd_canvas_create(&canvas, 800, canvas_height);
-        pd_canvas_fill(&canvas, TEST_BG);
+        pd_canvas_clear(&canvas, TEST_BG);
         pd_text_render_to(text, area, layer_pos, &canvas);
 
         line = text->lines[0];

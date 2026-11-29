@@ -31,7 +31,7 @@ static size_t render_box(void)
                            (int)SPINNER_PERF_BOX_H };
         pd_context_t paint;
 
-        pd_canvas_fill(&canvas, pd_rgb(255, 255, 255));
+        pd_canvas_clear(&canvas, pd_rgb(255, 255, 255));
         pd_canvas_init(&paint.canvas);
         paint.rect = rect;
         paint.with_alpha = true;

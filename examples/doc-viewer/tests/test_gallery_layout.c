@@ -634,7 +634,7 @@ static int render_description_ink(ui_widget_t *container,
                              (unsigned)rect.height) != 0) {
                 return 0;
         }
-        pd_canvas_fill(&canvas, pd_rgb(255, 255, 255));
+        pd_canvas_clear(&canvas, pd_rgb(255, 255, 255));
         paint.with_alpha = true;
         paint.rect = rect;
         pd_canvas_init(&paint.canvas);

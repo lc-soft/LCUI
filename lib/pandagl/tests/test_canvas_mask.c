@@ -33,15 +33,15 @@ void test_pandagl_mask_composite(void)
         pd_canvas_init(&dst);
         dst.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&dst, 100, 100);
-        pd_canvas_fill(&dst, blue);
+        pd_canvas_clear(&dst, blue);
 
         pd_canvas_init(&mask);
         mask.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&mask, 100, 100);
-        pd_canvas_fill_rect(&mask, pd_argb(255, 0, 0, 255),
-                            pd_rect(0, 0, 50, 100));
-        pd_canvas_fill_rect(&mask, pd_argb(0, 0, 0, 255),
-                            pd_rect(50, 0, 50, 100));
+        pd_canvas_clear_rect(&mask, pd_argb(255, 0, 0, 255),
+                             pd_rect(0, 0, 50, 100));
+        pd_canvas_clear_rect(&mask, pd_argb(0, 0, 0, 255),
+                             pd_rect(50, 0, 50, 100));
 
         pd_canvas_mask_composite(&dst, &mask);
 
@@ -64,12 +64,12 @@ void test_pandagl_mask_composite(void)
         pd_canvas_init(&dst);
         dst.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&dst, 100, 100);
-        pd_canvas_fill(&dst, blue);
+        pd_canvas_clear(&dst, blue);
 
         pd_canvas_init(&mask);
         mask.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&mask, 40, 40);
-        pd_canvas_fill(&mask, pd_argb(128, 0, 0, 255));
+        pd_canvas_clear(&mask, pd_argb(128, 0, 0, 255));
 
         pd_canvas_mask_composite(&dst, &mask);
 
@@ -92,12 +92,12 @@ void test_pandagl_mask_composite(void)
         pd_canvas_init(&dst);
         dst.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&dst, 100, 100);
-        pd_canvas_fill(&dst, blue);
+        pd_canvas_clear(&dst, blue);
 
         pd_canvas_init(&mask);
         mask.color_type = PD_COLOR_TYPE_RGB;
         pd_canvas_create(&mask, 100, 100);
-        pd_canvas_fill(&mask, pd_rgb(128, 255, 0));
+        pd_canvas_clear(&mask, pd_rgb(128, 255, 0));
 
         pd_canvas_mask_composite(&dst, &mask);
 

@@ -203,7 +203,7 @@ static void check_blend_tables(void)
                                 ++mismatches;
                         }
                 }
-                pd_canvas_fill(&rgb_dst, pd_rgb(200, 120, 40));
+                pd_canvas_clear(&rgb_dst, pd_rgb(200, 120, 40));
                 pd_canvas_mix(&rgb_dst, &src, 0, 0, true);
                 bytes = pd_canvas_pixel_at(&rgb_dst, 0, 0);
                 for (x = 0; x < 256; ++x) {
@@ -246,18 +246,18 @@ void test_pandagl_canvas_mix(void)
         pd_canvas_init(&white_layer);
         white_layer.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&white_layer, 100, 100);
-        pd_canvas_fill(&white_layer, white);
+        pd_canvas_clear(&white_layer, white);
 
         pd_canvas_init(&red_layer);
         red_layer.color_type = PD_COLOR_TYPE_ARGB;
         red_layer.opacity = 0.5;
         pd_canvas_create(&red_layer, 80, 80);
-        pd_canvas_fill(&red_layer, red);
+        pd_canvas_clear(&red_layer, red);
 
         pd_canvas_init(&blue_layer);
         blue_layer.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&blue_layer, 60, 60);
-        pd_canvas_fill(&blue_layer, blue);
+        pd_canvas_clear(&blue_layer, blue);
 
         pd_canvas_mix(&red_layer, &blue_layer, 10, 10, true);
         pixel = (pd_color_t *)pd_canvas_pixel_at(&red_layer, 15, 15);

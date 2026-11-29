@@ -64,7 +64,7 @@ static void render_text(pd_canvas_t *canvas)
         memset(&paint, 0, sizeof(paint));
         pd_canvas_init(canvas);
         pd_canvas_create(canvas, TEST_CANVAS_WIDTH, TEST_CANVAS_HEIGHT);
-        pd_canvas_fill(canvas, TEST_BACKGROUND);
+        pd_canvas_clear(canvas, TEST_BACKGROUND);
         paint.with_alpha = false;
         paint.rect = rect;
         pd_canvas_init(&paint.canvas);

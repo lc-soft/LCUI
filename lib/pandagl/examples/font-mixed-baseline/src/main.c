@@ -257,7 +257,7 @@ static void run_test(const test_case_t *tc, int pixel_size)
 
         pd_canvas_init(&canvas);
         pd_canvas_create(&canvas, 800, 80);
-        pd_canvas_fill(&canvas, DEFAULT_BG);
+        pd_canvas_clear(&canvas, DEFAULT_BG);
 
         text = pd_text_create();
         pd_text_style_init(&base);

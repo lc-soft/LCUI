@@ -210,6 +210,51 @@ static void should_parse_bgcolor_with_alpha(void)
         pd_text_destroy(text);
 }
 
+/* A translucent character background must composite over the canvas instead
+ * of replacing it; otherwise a 16% grey turns into solid mid grey. */
+static void should_blend_bgcolor_when_rendering(void)
+{
+        int x, y, raw = 0, blended = 0;
+        pd_canvas_t canvas;
+        pd_pos_t pos = { 0, 0 };
+        pd_rect_t area = { 0, 0, 120, 40 };
+        pd_text_style_t style;
+        pd_text_t *text = pd_text_create();
+
+        pd_text_style_init(&style);
+        style.has_pixel_size = true;
+        style.pixel_size = 16;
+        pd_text_set_style(text, &style);
+        pd_text_style_destroy(&style);
+        pd_text_set_style_tag(text, true);
+        pd_text_write(text, L"[bgcolor=#7f7f7f29]XXXX[/bgcolor]", NULL);
+        pd_font_library_init();
+        pd_text_update(text, NULL);
+        pd_canvas_init(&canvas);
+        canvas.color_type = PD_COLOR_TYPE_ARGB;
+        pd_canvas_create(&canvas, 120, 40);
+        pd_canvas_clear(&canvas, pd_rgb(255, 255, 255));
+        pd_text_render_to(text, area, pos, &canvas);
+        for (y = 0; y < 40; ++y) {
+                for (x = 0; x < 120; ++x) {
+                        pd_color_t p = pd_canvas_get_pixel(&canvas, (unsigned)x,
+                                                           (unsigned)y);
+                        if (p.r == 0x7f && p.g == 0x7f && p.b == 0x7f) {
+                                ++raw;
+                        } else if (p.r > 220 && p.r < 245 && p.r == p.g &&
+                                   p.g == p.b) {
+                                ++blended;
+                        }
+                }
+        }
+        ctest_equal_int("bgcolor should not be painted opaquely", raw, 0);
+        ctest_equal_bool("bgcolor should blend over the canvas", blended > 0,
+                         true);
+        pd_canvas_destroy(&canvas);
+        pd_text_destroy(text);
+        pd_font_library_destroy();
+}
+
 void test_pandagl_text_style_tag(void)
 {
         ctest_describe("single color tag", should_apply_single_color_tag);
@@ -227,4 +272,6 @@ void test_pandagl_text_style_tag(void)
                        should_keep_color_and_bgcolor_independent_when_nested);
         ctest_describe("bgcolor alpha channel",
                        should_parse_bgcolor_with_alpha);
+        ctest_describe("bgcolor alpha rendering",
+                       should_blend_bgcolor_when_rendering);
 }

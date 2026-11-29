@@ -96,13 +96,26 @@ PD_PUBLIC int pd_canvas_mix(pd_canvas_t *back, const pd_canvas_t *fore,
 PD_PUBLIC int pd_canvas_mask_composite(pd_canvas_t *dst,
                                        const pd_canvas_t *mask);
 
+/* Composite a colour over the rectangle (source-over). A fully transparent
+ * colour is a no-op and an opaque one takes the replace fast path. */
 PD_PUBLIC int pd_canvas_fill_rect(pd_canvas_t *canvas, pd_color_t color,
                                   pd_rect_t rect);
+
+/* Replace the rectangle with the colour, ignoring its alpha. Only for
+ * initialising a surface: it erases whatever was drawn underneath. */
+PD_PUBLIC int pd_canvas_clear_rect(pd_canvas_t *canvas, pd_color_t color,
+                                   pd_rect_t rect);
 
 PD_INLINE int pd_canvas_fill(pd_canvas_t *canvas, pd_color_t color)
 {
         pd_rect_t rect = { 0, 0, canvas->width, canvas->height };
         return pd_canvas_fill_rect(canvas, color, rect);
+}
+
+PD_INLINE int pd_canvas_clear(pd_canvas_t *canvas, pd_color_t color)
+{
+        pd_rect_t rect = { 0, 0, canvas->width, canvas->height };
+        return pd_canvas_clear_rect(canvas, color, rect);
 }
 
 PD_PUBLIC int pd_canvas_tile(pd_canvas_t *buff, const pd_canvas_t *canvas,

@@ -497,6 +497,38 @@ int pd_canvas_fill_rect(pd_canvas_t *canvas, pd_color_t color, pd_rect_t rect)
         int x, y;
         unsigned char *p;
 
+        if (color.a == 0) {
+                return 0;
+        }
+        if (color.a == 255) {
+                return pd_canvas_clear_rect(canvas, color, rect);
+        }
+        if (pd_canvas_begin_writing(&canvas, &rect) != 0) {
+                return -1;
+        }
+        for (y = 0; y < rect.height; ++y) {
+                p = pd_canvas_pixel_at(canvas, rect.x, rect.y + y);
+                if (canvas->color_type == PD_COLOR_TYPE_ARGB8888) {
+                        for (x = 0; x < rect.width; ++x, p += 4) {
+                                pd_over_pixel((pd_color_t *)p, &color, 1.0);
+                        }
+                } else {
+                        for (x = 0; x < rect.width; ++x) {
+                                p[0] = _pd_alpha_blend(p[0], color.b, color.a);
+                                p[1] = _pd_alpha_blend(p[1], color.g, color.a);
+                                p[2] = _pd_alpha_blend(p[2], color.r, color.a);
+                                p += 3;
+                        }
+                }
+        }
+        return 0;
+}
+
+int pd_canvas_clear_rect(pd_canvas_t *canvas, pd_color_t color, pd_rect_t rect)
+{
+        int x, y;
+        unsigned char *p;
+
         if (pd_canvas_begin_writing(&canvas, &rect) != 0) {
                 return -1;
         }

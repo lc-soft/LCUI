@@ -27,7 +27,7 @@ void test_pandagl_canvas_rotate(void)
         pd_canvas_init(&src);
         src.color_type = PD_COLOR_TYPE_ARGB;
         pd_canvas_create(&src, 40, 40);
-        pd_canvas_fill(&src, pd_argb(0, 0, 0, 0));
+        pd_canvas_clear(&src, pd_argb(0, 0, 0, 0));
         for (y = 0; y < 10; y++) {
                 for (x = 0; x < 10; x++) {
                         pd_canvas_set_pixel(&src, x, y, pd_rgb(255, 0, 0));

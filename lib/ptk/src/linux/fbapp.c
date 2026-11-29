@@ -452,7 +452,7 @@ static ptk_window_paint_t *ptk_fb_window_begin_paint(ptk_window_t *wnd,
         actual_rect.x -= wnd->rect.x;
         actual_rect.y -= wnd->rect.y;
         paint = pd_context_create(&wnd->canvas, &actual_rect);
-        pd_canvas_fill(&paint->canvas, pd_rgb(255, 255, 255));
+        pd_canvas_clear(&paint->canvas, pd_rgb(255, 255, 255));
         pd_rects_add(&wnd->rects, rect);
         return paint;
 }

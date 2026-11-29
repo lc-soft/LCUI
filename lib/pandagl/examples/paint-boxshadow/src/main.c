@@ -83,7 +83,7 @@ int main(void)
 
         pd_canvas_init(&canvas);
         pd_canvas_create(&canvas, width, height);
-        pd_canvas_fill(&canvas, gray);
+        pd_canvas_clear(&canvas, gray);
 
         bg_box.width = 400;
         bg_box.height = 300;

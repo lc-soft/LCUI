@@ -36,6 +36,7 @@ extern void test_empty_layout(void);
 extern void test_field_layout(void);
 extern void test_home_layout(void);
 extern void test_background_style(void);
+extern void test_widget_paint_layer(void);
 extern void test_style_refresh(void);
 extern void test_flex_hidden_gap(void);
 extern void test_sizehint(void);
@@ -106,6 +107,7 @@ static const ctest_suite_t suites[] = {
         { "field layout", test_field_layout },
         { "home layout", test_home_layout },
         { "background style", test_background_style },
+        { "widget paint layer", test_widget_paint_layer },
         { "style refresh", test_style_refresh },
         { "flex hidden gap", test_flex_hidden_gap },
         { "sizehint", test_sizehint },

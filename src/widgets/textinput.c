@@ -1037,7 +1037,7 @@ static void ui_textinput_paint_selection(ui_widget_t *w, pd_canvas_t *canvas,
                 }
                 clipped.x += layer_pos.x;
                 clipped.y += layer_pos.y;
-                pd_canvas_fill_rect(canvas, color, clipped);
+                pd_canvas_clear_rect(canvas, color, clipped);
         }
 }
 

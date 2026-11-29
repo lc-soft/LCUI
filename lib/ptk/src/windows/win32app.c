@@ -1006,7 +1006,7 @@ void ptk_window_set_max_height(ptk_window_t *wnd, int max_height)
 ptk_window_paint_t *ptk_window_begin_paint(ptk_window_t *wnd, pd_rect_t *rect)
 {
         ptk_window_paint_t *paint = pd_context_create(&wnd->fb, rect);
-        pd_canvas_fill(&paint->canvas, pd_rgb(255, 255, 255));
+        pd_canvas_clear(&paint->canvas, pd_rgb(255, 255, 255));
         return paint;
 }
 

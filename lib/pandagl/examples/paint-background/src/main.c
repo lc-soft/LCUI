@@ -22,7 +22,7 @@ int test_paint_background_color(void)
 
         pd_canvas_init(&canvas);
         pd_canvas_create(&canvas, 800, 600);
-        pd_canvas_fill(&canvas, gray);
+        pd_canvas_clear(&canvas, gray);
         bg.color = green;
         ctx = pd_context_create(&canvas, &rect);
         pd_paint_background(ctx, &bg, &rect);
@@ -45,7 +45,7 @@ int test_paint_background_image(void)
         pd_canvas_init(&canvas);
         pd_canvas_init(&image);
         pd_canvas_create(&canvas, 800, 600);
-        pd_canvas_fill(&canvas, gray);
+        pd_canvas_clear(&canvas, gray);
         if (pd_read_image_from_file("test_image_reader.png", &image) != 0) {
                 return -1;
         }
@@ -75,7 +75,7 @@ int test_paint_background_image_with_size(void)
         pd_canvas_init(&canvas);
         pd_canvas_init(&image);
         pd_canvas_create(&canvas, 800, 600);
-        pd_canvas_fill(&canvas, gray);
+        pd_canvas_clear(&canvas, gray);
         if (pd_read_image_from_file("test_image_reader.png", &image) != 0) {
                 return -1;
         }
@@ -105,7 +105,7 @@ int test_paint_background_image_with_position(void)
         pd_canvas_init(&canvas);
         pd_canvas_init(&image);
         pd_canvas_create(&canvas, 800, 600);
-        pd_canvas_fill(&canvas, gray);
+        pd_canvas_clear(&canvas, gray);
         if (pd_read_image_from_file("test_image_reader.png", &image) != 0) {
                 return -1;
         }

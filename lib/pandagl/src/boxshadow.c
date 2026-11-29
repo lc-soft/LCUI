@@ -480,8 +480,8 @@ static void pd_fill_boxshadow_rect(pd_boxshadow_context_t *ctx)
         if (pd_rect_overlap(&rect, &ctx->paint->rect, &rect)) {
                 rect.x -= ctx->paint->rect.x;
                 rect.y -= ctx->paint->rect.y;
-                pd_canvas_fill_rect(&ctx->paint->canvas, ctx->shadow->color,
-                                    rect);
+                pd_canvas_clear_rect(&ctx->paint->canvas, ctx->shadow->color,
+                                     rect);
         }
 }
 
@@ -570,8 +570,8 @@ static void pd_clear_boxshadow_content_rect(pd_boxshadow_context_t *ctx)
                 if (pd_rect_overlap(&ctx->paint->rect, node->data, &rect)) {
                         rect.x -= ctx->paint->rect.x;
                         rect.y -= ctx->paint->rect.y;
-                        pd_canvas_fill_rect(&ctx->paint->canvas,
-                                            pd_argb(0, 0, 0, 0), rect);
+                        pd_canvas_clear_rect(&ctx->paint->canvas,
+                                             pd_argb(0, 0, 0, 0), rect);
                 }
         }
         pd_rects_clear(&rects);

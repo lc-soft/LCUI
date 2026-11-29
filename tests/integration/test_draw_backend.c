@@ -173,7 +173,7 @@ static void check_blend_surface(void)
          * keeps the base color, proving blend honors both position and alpha.
          */
         make_argb(&out, BUFFER_SIZE, BUFFER_SIZE);
-        pd_canvas_fill(&out, pd_rgb(0, 0, 255));
+        pd_canvas_clear(&out, pd_rgb(0, 0, 255));
         src = make_surface();
         ui_draw_fill_rect(src, 0, 0, BUFFER_SIZE / 2, BUFFER_SIZE / 2, 255, 0,
                           0, 255);
@@ -235,7 +235,7 @@ static void check_layer(void)
                          ui_draw_layer_needs_render(l), false);
 
         make_argb(&out, BUFFER_SIZE, BUFFER_SIZE);
-        pd_canvas_fill(&out, pd_rgb(255, 255, 255));
+        pd_canvas_clear(&out, pd_rgb(255, 255, 255));
         pd_canvas_init(&ctx.canvas);
         ctx.rect = rect;
         ctx.with_alpha = true;

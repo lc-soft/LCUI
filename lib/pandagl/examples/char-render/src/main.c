@@ -24,7 +24,7 @@ int main(void)
 
         pd_canvas_init(&img);
         pd_canvas_create(&img, 100, 100);
-        pd_canvas_fill(&img, bg);
+        pd_canvas_clear(&img, bg);
 
         ret = pd_font_load_file("C:/Windows/fonts/simsun.ttc");
         while (ret == 0) {

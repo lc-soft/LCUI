@@ -165,7 +165,7 @@ static void render_into(ui_widget_t *sp, pd_canvas_t *out, int cw, int ch)
         pd_context_t paint;
 
         make_argb(out, cw, ch);
-        pd_canvas_fill(out, BASE);
+        pd_canvas_clear(out, BASE);
         paint.with_alpha = true;
         paint.rect = rect;
         pd_canvas_init(&paint.canvas);
@@ -809,7 +809,7 @@ static void render_region(ui_widget_t *sp, pd_canvas_t *out, int rx, int ry,
         pd_context_t paint;
 
         make_argb(out, rw, rh);
-        pd_canvas_fill(out, BASE);
+        pd_canvas_clear(out, BASE);
         pd_canvas_init(&paint.canvas);
         paint.rect.x = rx;
         paint.rect.y = ry;

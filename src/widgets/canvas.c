@@ -103,7 +103,7 @@ static void ui_canvas_context_clear_rect(ui_canvas_context_t *ctx, int x, int y,
         rect.y = y;
         rect.width = width;
         rect.height = height;
-        pd_canvas_fill_rect(&ctx->buffer, pd_argb(0, 0, 0, 0), rect);
+        pd_canvas_clear_rect(&ctx->buffer, pd_argb(0, 0, 0, 0), rect);
 }
 
 static void ui_canvas_context_fill_rect(ui_canvas_context_t *ctx, int x, int y,
@@ -115,7 +115,7 @@ static void ui_canvas_context_fill_rect(ui_canvas_context_t *ctx, int x, int y,
         rect.y = y;
         rect.width = width;
         rect.height = height;
-        pd_canvas_fill_rect(&ctx->buffer, ctx->fill_color, rect);
+        pd_canvas_clear_rect(&ctx->buffer, ctx->fill_color, rect);
 }
 
 static void ui_canvas_context_release(ui_canvas_context_t *ctx)

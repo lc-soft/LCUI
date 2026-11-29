@@ -893,7 +893,7 @@ static ptk_window_paint_t *ptk_x11window__begin_paint(ptk_window_t *wnd,
         pd_canvas_init(&paint->canvas);
         pd_rect_correct(&paint->rect, wnd->width, wnd->height);
         pd_canvas_quote(&paint->canvas, &wnd->fb, &paint->rect);
-        pd_canvas_fill(&paint->canvas, pd_rgb(255, 255, 255));
+        pd_canvas_clear(&paint->canvas, pd_rgb(255, 255, 255));
         return paint;
 }
 
