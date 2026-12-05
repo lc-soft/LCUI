@@ -39,7 +39,7 @@ kantu 的 film-view 已经暴露了这些问题：每 500ms 把新扫描到的�
 6. widget 延迟到布局后再请求，按实际 box 尺寸选择 variant。
 7. 对 JPEG/WebP 提供低分辨率首 pass 预览（`UI_IMAGE_EVENT_PREVIEW`），由应用决定视觉呈现。
 8. 保持现有 `background-image` 用法可用，平滑迁移。
-9. 为未来 `<Image>` 部件预留清晰的命名与 API 空间。
+9. 为未来 `<Picture>` 部件预留清晰的命名与 API 空间。
 
 ### 2.2 非目标
 
@@ -73,7 +73,7 @@ widget (background-image / 未来 image 部件)
    │  记录 path + background-size + loading mode
    ▼
 widget image request（布局后计算目标尺寸）
-   │  ui_image_resource_request(path, req)
+   │  ui_image_request(path, req)
    ▼
 image resource layer
    ├─ source cache: path → metadata + variants
@@ -160,7 +160,7 @@ typedef struct ui_image_source {
         list_node_t lru_node;
 } ui_image_source_t;
 
-typedef struct ui_image_resource {
+typedef struct ui_image {
         ui_image_source_t *source;
         ui_image_variant_key_t key;
         pd_canvas_t data;
@@ -172,7 +172,7 @@ typedef struct ui_image_resource {
         list_t listeners;
         list_node_t queue_node;
         list_node_t lru_node;
-} ui_image_resource_t;
+} ui_image_t;
 ```
 
 说明：
@@ -180,9 +180,9 @@ typedef struct ui_image_resource {
 - `fit` 只参与目标尺寸计算，不进入缓存 key；同一 `(path, target_long, dpi, kind)` 的位图与绘制方式无关。
 - 只缓存原始比例的位图；`100% 100%` 在 paint 阶段拉伸。
 - `UI_IMAGE_VARIANT_FULL` 用于主图/显式 full 请求；小图 eager 使用 `THUMB` + 原始长边，不桶化、不放大。
-- preview 归属于 source（每个文件一份），通过 `ui_image_resource_get_preview()` 访问。
+- preview 归属于 source（每个文件一份），通过 `ui_image_get_preview()` 访问。
 
-公开 API 头文件仍为 `lib/ui/include/ui/image.h`，内部实现拆为 `ui_image_resource.c` 与 `ui_image_loader.c`。
+公开 API 头文件仍为 `lib/ui/include/ui/image.h`；`ui_image.c` 保留 source/variant/cache，队列/线程/事件拆到新文件 `ui_image_loader.c`。
 
 ### 5.2 分桶
 
@@ -317,7 +317,7 @@ intrinsic_pixels <= 256 * 256  &&  file_size <= 128 KB
 
 ### 7.3 header 探测
 
-- `ui_image_resource_request()` 首次创建 source 时，metadata 状态为 `UNKNOWN`。
+- `ui_image_request()` 首次创建 source 时，metadata 状态为 `UNKNOWN`。
 - loader 线程（或低优先级 probe 队列）执行 `stat` + `read_header`，结果写入 `ui_image_source`。
 - 同一路径的后续请求直接命中 metadata，不重复开文件。
 - 离屏超过预取窗口的请求不探测，避免 1000 个 film item 同时开文件。
@@ -367,7 +367,7 @@ void ui_image_get_cache_stats(ui_image_cache_stats_t *stats);
 
 ### 8.3 淘汰
 
-在 UI 线程的 `ui_clear_images()`（重命名为 `ui_image_cache_collect()`，保留旧名）中执行：
+在 UI 线程的 `ui_clear_images()` 中执行：
 
 ```
 while (tier.total_bytes > tier.limit) {
@@ -384,7 +384,7 @@ while (tier.total_bytes > tier.limit) {
 ### 8.4 pin 规则
 
 - 可见 widget 的当前 variant：隐式 pin。
-- 主图：`ui_image_resource_pin(resource, true)` 显式 pin。
+- 主图：`ui_image_pin(resource, true)` 显式 pin。
 - pin 计数归零后可被淘汰。
 
 ### 8.5 预览图
@@ -464,7 +464,7 @@ typedef enum {
 1. 目标 bucket 长边 > 512 时，先以 `scale_denom=8` 解码一张完整小图。
 2. 将小图存入 `source->preview`，追加 `UI_IMAGE_EVENT_PREVIEW`。
 3. 再解码目标 variant。
-4. 应用可通过 `ui_image_resource_get_preview()` 获取预览位图，自行放大绘制。
+4. 应用可通过 `ui_image_get_preview()` 获取预览位图，自行放大绘制。
 
 对 PNG/BMP：没有便宜的降采样首 pass，只发 progress；应用使用占位图/缩略图。
 
@@ -482,12 +482,12 @@ widget 层可选订阅；`ui_widget_set_image_preview(w, true)` 时在资源未�
 
 ## 11. API 设计
 
-### 11.1 资源层（重命名 + 兼容层）
+### 11.1 资源层（保持现有命名 + 新增接口）
 
-公开类型与函数：
+本期不重命名现有资源 API。`ui_image_t` / `ui_image_create` / `ui_image_destroy` / `ui_image_on_load` 等保持原样，只做增量扩展：
 
 ```c
-typedef struct ui_image_resource ui_image_resource_t;
+typedef struct ui_image ui_image_t;
 
 typedef struct {
         int width;
@@ -496,40 +496,39 @@ typedef struct {
         bool full;
 } ui_image_request_t;
 
-ui_image_resource_t *ui_image_resource_request(const char *path,
-                                               const ui_image_request_t *req);
-ui_image_resource_t *ui_image_resource_create(const char *path);
-void ui_image_resource_retain(ui_image_resource_t *img);
-void ui_image_resource_release(ui_image_resource_t *img);
-bool ui_image_resource_valid(ui_image_resource_t *img);
-bool ui_image_resource_pin(ui_image_resource_t *img, bool pinned);
-const ui_image_preview_t *ui_image_resource_get_preview(ui_image_resource_t *img);
+ui_image_t *ui_image_request(const char *path,
+                             const ui_image_request_t *req);
+ui_image_t *ui_image_create(const char *path);   /* 现有：full 请求 + retain */
+void ui_image_retain(ui_image_t *img);
+void ui_image_destroy(ui_image_t *img);          /* 现有：release */
+bool ui_image_valid(ui_image_t *img);
+bool ui_image_pin(ui_image_t *img, bool pinned);
+const ui_image_preview_t *ui_image_get_preview(ui_image_t *img);
 
-bool ui_image_resource_add_event_listener(ui_image_resource_t *img,
-                                          ui_image_event_type_t type,
-                                          ui_image_event_handler_t handler,
-                                          void *data);
-bool ui_image_resource_remove_event_listener(ui_image_resource_t *img,
-                                             ui_image_event_type_t type,
-                                             ui_image_event_handler_t handler,
-                                             void *data);
-
-/* inline 便捷函数，等价于 add/remove_event_listener */
-bool ui_image_resource_on_load(ui_image_resource_t *img,
-                               ui_image_event_handler_t handler, void *data);
-bool ui_image_resource_on_error(ui_image_resource_t *img,
-                                ui_image_event_handler_t handler, void *data);
-bool ui_image_resource_on_progress(ui_image_resource_t *img,
-                                   ui_image_event_handler_t handler, void *data);
-bool ui_image_resource_on_preview(ui_image_resource_t *img,
-                                  ui_image_event_handler_t handler, void *data);
-bool ui_image_resource_off_load(ui_image_resource_t *img,
-                                ui_image_event_handler_t handler, void *data);
-bool ui_image_resource_off_error(ui_image_resource_t *img,
-                                 ui_image_event_handler_t handler, void *data);
-bool ui_image_resource_off_progress(ui_image_resource_t *img,
+bool ui_image_add_event_listener(ui_image_t *img,
+                                 ui_image_event_type_t type,
+                                 ui_image_event_handler_t handler,
+                                 void *data);
+bool ui_image_remove_event_listener(ui_image_t *img,
+                                    ui_image_event_type_t type,
                                     ui_image_event_handler_t handler,
                                     void *data);
+
+/* inline 便捷函数，等价于 add/remove_event_listener */
+bool ui_image_on_load(ui_image_t *img,
+                      ui_image_event_handler_t handler, void *data);
+bool ui_image_on_error(ui_image_t *img,
+                       ui_image_event_handler_t handler, void *data);
+bool ui_image_on_progress(ui_image_t *img,
+                          ui_image_event_handler_t handler, void *data);
+bool ui_image_on_preview(ui_image_t *img,
+                         ui_image_event_handler_t handler, void *data);
+bool ui_image_off_load(ui_image_t *img,
+                       ui_image_event_handler_t handler, void *data);
+bool ui_image_off_error(ui_image_t *img,
+                        ui_image_event_handler_t handler, void *data);
+bool ui_image_off_progress(ui_image_t *img,
+                           ui_image_event_handler_t handler, void *data);
 ```
 
 说明：
@@ -549,52 +548,34 @@ typedef enum {
 } ui_image_event_type_t;
 ```
 
-兼容层（`ui/image.h` 尾部）：
+兼容与迁移：
 
-```c
-typedef ui_image_resource_t ui_image_t;
-#define ui_image_create ui_image_resource_create
-#define ui_image_destroy ui_image_resource_release
-#define ui_image_valid ui_image_resource_valid
-#define ui_image_on_load ui_image_resource_on_load
-#define ui_image_on_error ui_image_resource_on_error
-#define ui_image_on_progress ui_image_resource_on_progress
-#define ui_image_on_preview ui_image_resource_on_preview
-#define ui_image_off_load ui_image_resource_off_load
-#define ui_image_off_error ui_image_resource_off_error
-#define ui_image_off_progress ui_image_resource_off_progress
-#define ui_image_add_event_listener ui_image_resource_add_event_listener
-#define ui_image_remove_event_listener ui_image_resource_remove_event_listener
-```
-
-说明：
-
+- `ui_image_create()` 语义不变（full 请求 + retain），`ui_image_destroy()` 语义不变（release）。
+- 新增接口全部是 additive，不删除、不重命名现有符号。
 - `ui_get_image(path)` 保留，返回 FULL variant。
 - `ui_load_images()` / `ui_process_image_events()` / `ui_clear_images()` 作为 loader 引擎函数保留名称。
-- 新代码使用 `ui_image_resource_*`；旧代码通过宏继续编译。
-- 迁移统计：LCUI 内部约 101 处 `ui_image_*`，kantu 约 30 处；兼容层保证可分阶段替换。
+- 本期不需要修改现有调用点（LCUI 内部约 101 处、kantu 约 30 处 `ui_image_*` 均保持可用）。
 
 ### 11.2 Widget 层（二期）
 
 部件命名（已确认）：
 
-- prototype：`"image"`
-- C API：`ui_create_image()`、`ui_register_image()`、`ui_image_set_source()`、`ui_image_set_fit()`、`ui_image_set_loading()`、`ui_image_set_preview()`
-- TS：`<Image>`
+- prototype：`"picture"`
+- C API：`ui_create_picture()`、`ui_register_picture()`、`ui_picture_set_source()`、`ui_picture_set_fit()`、`ui_picture_set_loading()`、`ui_picture_set_preview()`
+- TS：`<Picture>`
 
 注意：
 
-- 资源层已改名为 `ui_image_resource_*`，`ui_image_*` 前缀留给部件。
-- 不使用 `ui_image_on_load()` 作为 widget API，避免与旧资源宏冲突；widget 事件通过 `ui_widget_on(w, "load", ...)`。
-- 应用层如同时使用 `@lcui/fluent-icons` 的 `Image`，可自行 `import { Image as ImageIcon }`，不作为库层约束。
+- 资源层继续占用 `ui_image_*` 前缀；部件使用 `picture`，避免与 `ui_image_*` 冲突。
 - 不使用 `image_view` 作为 prototype 名，避免与 kantu 的 `image_view` 组件冲突。
+- 应用层如同时使用 `@lcui/fluent-icons` 的 `Image`，可自行 `import { Image as ImageIcon }`，不作为库层约束。
 
 ### 11.3 TS 用法（二期）
 
 ```tsx
-import { Image } from "@lcui/react";
+import { Picture } from "@lcui/react";
 
-<Image
+<Picture
   src="./photo.jpg"
   fit="contain"
   loading="lazy"
@@ -661,9 +642,9 @@ VISIBLE ↔ PREFETCH ↔ OFFSCREEN
 ### 13.2 UI 资源层
 
 - `lib/ui/include/ui/image.h`
-  - 新资源 API + 兼容宏
+  - 现有资源 API + 新增接口
 - `lib/ui/src/ui_image.c`
-  - 拆分为 `ui_image_resource.c`（source/variant/cache）与 `ui_image_loader.c`（队列/线程/事件）
+  - 保留 source/variant/cache；队列/线程/事件拆到新文件 `ui_image_loader.c`
 - `lib/ui/src/ui_image_cache.c`（可选）
   - 预算、LRU、统计
 
@@ -680,9 +661,9 @@ VISIBLE ↔ PREFETCH ↔ OFFSCREEN
 
 ### 13.4 二期部件
 
-- `lib/ui/include/LCUI/widgets/image.h`
-- `lib/ui/src/widgets/image.c`
-- `packages/react` 增加 `<Image>` wrapper
+- `lib/ui/include/LCUI/widgets/picture.h`
+- `lib/ui/src/widgets/picture.c`
+- `packages/react` 增加 `<Picture>` wrapper
 
 ### 13.5 构建
 
@@ -741,7 +722,7 @@ VISIBLE ↔ PREFETCH ↔ OFFSCREEN
 
 ### 阶段 2：image 部件与预览
 
-1. `<Image>` 部件（prototype `"image"`）
+1. `<Picture>` 部件（prototype `"picture"`）
 2. preview 事件 + 可选 preview 绘制
 3. cover 裁剪优化
 4. WebP/GIF reader（可选开关）
@@ -769,7 +750,7 @@ VISIBLE ↔ PREFETCH ↔ OFFSCREEN
 - 宽高比：只缓存原始比例位图；拉伸在 paint 阶段完成；双值用 cover 规则算目标。
 - stb：不作为核心解码器。
 - 渐进显示：只做低分辨率首 pass，不做行填充。
-- 命名：资源 `ui_image_resource_*`；部件 `image`（二期）。
+- 命名：资源保持 `ui_image_*`；部件 `picture`（二期）。
 - 小图阈值：256×256 + 128 KB；header 异步探测。
 
 ### 16.3 待评审确认的默认值
@@ -784,8 +765,9 @@ VISIBLE ↔ PREFETCH ↔ OFFSCREEN
 
 ## 17. 兼容性
 
-- `ui_image_t` / `ui_image_create` 等通过 typedef + 宏继续可用。
+- 本期不重命名、不删除现有资源 API；`ui_image_t` / `ui_image_create` / `ui_image_destroy` / `ui_image_on_*` 等保持原样。
+- 新增接口（`ui_image_request` / `ui_image_pin` / `ui_image_get_preview` / 缓存统计等）均为 additive。
 - `ui_widget_set_background_image_url` 行为保持，内部改为延迟请求。
 - `ui_get_image` 返回 FULL variant。
 - 现有事件/回调签名不变；新增 PREVIEW 事件。
-- 目标：阶段 1 不要求 kantu 修改即可编译运行；阶段 2 再迁移到 `<Image>`。
+- 目标：阶段 1 不要求 kantu 修改即可编译运行；阶段 2 再迁移到 `<Picture>`。
