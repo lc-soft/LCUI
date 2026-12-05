@@ -225,11 +225,121 @@ static void check_blend_tables(void)
         pd_canvas_destroy(&rgb_dst);
 }
 
+/* Rounded backgrounds are painted through quoted canvases (the image is
+ * clipped/zoomed first, and the target may itself be a sub-canvas). The
+ * per-pixel corner pass must resolve those quotes instead of dereferencing
+ * their NULL `bytes` pointer. */
+static void check_rounded_quoted_canvas(void)
+{
+        int x, y;
+        int ret;
+        pd_canvas_t src, dst;
+        pd_canvas_t src_quote, dst_quote;
+        pd_rect_t clip = { 0, 0, 2, 2 };
+        pd_rect_t src_rect = { 1, 1, 2, 2 };
+        pd_rect_t dst_rect = { 3, 3, 2, 2 };
+        unsigned int radii[4] = { 1, 1, 1, 1 };
+        pd_color_t *pixel;
+
+        pd_canvas_init(&src);
+        pd_canvas_init(&dst);
+        src.color_type = PD_COLOR_TYPE_ARGB;
+        dst.color_type = PD_COLOR_TYPE_ARGB;
+        pd_canvas_create(&src, 4, 4);
+        pd_canvas_create(&dst, 8, 8);
+        pd_canvas_clear(&src, pd_argb(255, 0, 0, 255));
+        pd_canvas_clear(&dst, pd_argb(0, 0, 0, 0));
+        for (y = 1; y < 3; ++y) {
+                for (x = 1; x < 3; ++x) {
+                        *(pd_color_t *)pd_canvas_pixel_at(&src, x, y) =
+                            pd_argb(255, 255, 0, 0);
+                }
+        }
+
+        pd_canvas_quote(&src_quote, &src, &src_rect);
+        pd_canvas_quote(&dst_quote, &dst, &dst_rect);
+        ret = pd_canvas_mix_rounded(&dst_quote, &src_quote, 0, 0, false, &clip,
+                                    radii);
+        ctest_equal_int("should mix through quoted canvases", ret, 0);
+        pixel = (pd_color_t *)pd_canvas_pixel_at(&dst, 4, 4);
+        ctest_equal_bool("should read the quoted source region",
+                         pixel->r > 0 && pixel->r > pixel->b, true);
+        ctest_equal_bool("should write inside the quoted destination",
+                         pixel->r > 0, true);
+
+        pd_canvas_destroy(&src);
+        pd_canvas_destroy(&dst);
+}
+
+/* A background image that is narrower than its box must keep its horizontal
+ * offset on every row. The rounded-corner middle span used to clip the source
+ * but draw the clipped canvas at the clip edge, which left-aligned centered
+ * images and made the top/bottom corner rows look horizontally displaced. */
+static void check_rounded_background_position(void)
+{
+        int x, y;
+        int mismatches = 0;
+        pd_canvas_t src, dst;
+        pd_context_t ctx;
+        pd_background_t bg = { 0 };
+        pd_border_t border = { 0 };
+        pd_rect_t box = { 0, 0, 20, 8 };
+
+        pd_canvas_init(&src);
+        pd_canvas_init(&dst);
+        src.color_type = PD_COLOR_TYPE_ARGB;
+        dst.color_type = PD_COLOR_TYPE_ARGB;
+        pd_canvas_create(&src, 4, 8);
+        pd_canvas_create(&dst, 20, 8);
+        pd_canvas_clear(&src, pd_argb(255, 255, 0, 0));
+        pd_canvas_clear(&dst, pd_argb(0, 0, 0, 0));
+
+        ctx.canvas = dst;
+        ctx.rect = (pd_rect_t){ 0, 0, 20, 8 };
+        ctx.with_alpha = false;
+        bg.image = &src;
+        bg.color = pd_argb(0, 0, 0, 0);
+        bg.x = 8;
+        bg.y = 0;
+        bg.width = 4;
+        bg.height = 8;
+        border.top_left_radius = 2;
+        border.top_right_radius = 2;
+        border.bottom_left_radius = 2;
+        border.bottom_right_radius = 2;
+
+        pd_paint_background_rounded(&ctx, &bg, &box, &border);
+        for (y = 0; y < 8; ++y) {
+                for (x = 0; x < 20; ++x) {
+                        pd_color_t *pixel =
+                            (pd_color_t *)pd_canvas_pixel_at(&dst, x, y);
+
+                        if (x < 8 || x >= 12) {
+                                if (pixel->a != 0) {
+                                        ++mismatches;
+                                }
+                        } else if (y >= 2 && y <= 5) {
+                                if (pixel->a != 255 || pixel->r != 255 ||
+                                    pixel->g != 0 || pixel->b != 0) {
+                                        ++mismatches;
+                                }
+                        }
+                }
+        }
+        ctest_equal_int("should keep a centered background image centered",
+                        mismatches, 0);
+
+        pd_canvas_destroy(&src);
+        pd_canvas_destroy(&dst);
+}
+
 void test_pandagl_canvas_mix_equivalence(void)
 {
         check_opaque_and_transparent_pixels();
         check_alpha_mix_table();
         check_blend_tables();
+        check_rounded_quoted_canvas();
+        check_rounded_background_position();
 }
 
 void test_pandagl_canvas_mix(void)

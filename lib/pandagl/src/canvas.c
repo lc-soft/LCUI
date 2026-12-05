@@ -572,15 +572,46 @@ static void pd_canvas_mix_pixel(pd_canvas_t *dst, const pd_canvas_t *src,
                                 int dx, int dy, int sx, int sy, double cov,
                                 bool with_alpha)
 {
-        pd_color_t *d = pd_canvas_pixel_at(dst, dx, dy);
+        pd_color_t *d;
         const pd_color_t *s;
+        pd_canvas_t *dst_root;
+        const pd_canvas_t *src_root;
+        pd_rect_t quote;
+        int ox = 0, oy = 0;
         uint8_t a;
 
-        if (sx < 0 || sy < 0 || sx >= (int)src->width ||
-            sy >= (int)src->height || cov <= 0.0) {
+        if (cov <= 0.0) {
                 return;
         }
-        s = pd_canvas_pixel_at(src, sx, sy);
+        /* Source and destination may be quotes: their `bytes` is NULL and
+         * pixel_at() only understands real canvases. Resolve the quote chain
+         * and translate the local coordinates into the root canvas. */
+        src_root = src;
+        while (src_root->quote.is_valid && src_root->quote.source) {
+                pd_canvas_get_quote_rect(src_root, &quote);
+                ox += quote.x;
+                oy += quote.y;
+                src_root = src_root->quote.source;
+        }
+        sx += ox;
+        sy += oy;
+        if (sx < 0 || sy < 0 || sx >= (int)src_root->width ||
+            sy >= (int)src_root->height) {
+                return;
+        }
+        dst_root = dst;
+        while (dst_root->quote.is_valid && dst_root->quote.source) {
+                pd_canvas_get_quote_rect(dst_root, &quote);
+                dx += quote.x;
+                dy += quote.y;
+                dst_root = dst_root->quote.source;
+        }
+        if (dx < 0 || dy < 0 || dx >= (int)dst_root->width ||
+            dy >= (int)dst_root->height) {
+                return;
+        }
+        d = pd_canvas_pixel_at(dst_root, dx, dy);
+        s = pd_canvas_pixel_at(src_root, sx, sy);
         if (src->color_type == PD_COLOR_TYPE_RGB888) {
                 if (cov < 1.0) {
                         return;
@@ -636,14 +667,30 @@ int pd_canvas_mix_rounded(pd_canvas_t *dst, const pd_canvas_t *src, int left,
                                : (py > clip->height - r[3] ? (int)r[3] : 0);
                 rw = py < r[1] ? (int)r[1]
                                : (py > clip->height - r[2] ? (int)r[2] : 0);
-                if (clip->width - rw > lw) {
-                        src_rect.x = clip->x + lw - left;
-                        src_rect.y = clip->y + y - top;
-                        src_rect.width = clip->width - rw - lw;
-                        src_rect.height = 1;
-                        pd_canvas_quote(&sub, (pd_canvas_t *)src, &src_rect);
-                        pd_canvas_mix(dst, &sub, clip->x + lw, clip->y + y,
-                                      with_alpha);
+                /* Intersect the row span with the background image instead of
+                 * quoting a negative source rect and drawing the clipped
+                 * result at the clip edge. The latter loses the image's
+                 * horizontal offset and left-aligns centered backgrounds. */
+                {
+                        int span_left = clip->x + lw;
+                        int span_right = clip->x + (int)clip->width - rw;
+                        int img_left = left;
+                        int img_right = left + (int)src->width;
+                        int x0 = span_left > img_left ? span_left : img_left;
+                        int x1 =
+                            span_right < img_right ? span_right : img_right;
+                        int y0 = clip->y + y;
+                        int sy = y0 - top;
+
+                        if (x1 > x0 && sy >= 0 && sy < (int)src->height) {
+                                src_rect.x = x0 - left;
+                                src_rect.y = sy;
+                                src_rect.width = x1 - x0;
+                                src_rect.height = 1;
+                                pd_canvas_quote(&sub, (pd_canvas_t *)src,
+                                                &src_rect);
+                                pd_canvas_mix(dst, &sub, x0, y0, with_alpha);
+                        }
                 }
                 for (i = 0; i < lw; ++i) {
                         double cov = rounded_coverage(i + 0.5, py, clip->width,
