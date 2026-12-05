@@ -409,6 +409,44 @@ static void test_window_state_load_before_create(void)
         lcui_destroy();
 }
 
+/* A loaded settings file without an entry for this window must not skip the
+ * default centering path. */
+static void test_window_state_first_run_centers(void)
+{
+        char base_dir[256];
+        lcui_window_options_t opt = { 0 };
+        lcui_window_t *w;
+        int x, y;
+        int window_w, window_h;
+        int screen_w, screen_h;
+        int expected_x, expected_y;
+
+        ctest_equal_bool("prepare first-run settings env",
+                         test_prepare_env(base_dir, sizeof(base_dir),
+                                          "lcui-window-first-run"),
+                         true);
+        lcui_init();
+        ctest_equal_bool("should load empty settings",
+                         lcui_load_settings("lcui-window-first-run"), true);
+        opt.id = "main";
+        opt.width = 320;
+        opt.height = 240;
+        w = lcui_window_create(&opt);
+        lcui_window_get_position(w, &x, &y);
+        window_w = ptk_window_get_width(lcui_window_get_handle(w));
+        window_h = ptk_window_get_height(lcui_window_get_handle(w));
+        screen_w = ptk_screen_get_width();
+        screen_h = ptk_screen_get_height();
+        expected_x = (screen_w - window_w) / 2;
+        expected_y = (screen_h - window_h) / 2;
+        if (screen_w > window_w && screen_h > window_h) {
+                ctest_equal_int("should center x on first run", x, expected_x);
+                ctest_equal_int("should center y on first run", y, expected_y);
+        }
+        lcui_window_destroy(w);
+        lcui_destroy();
+}
+
 void test_settings(void)
 {
         ctest_describe("rendering settings accessors",
@@ -423,4 +461,6 @@ void test_settings(void)
         ctest_describe("window state round-trip", test_window_state_round_trip);
         ctest_describe("window state load before create",
                        test_window_state_load_before_create);
+        ctest_describe("window state first run centers",
+                       test_window_state_first_run_centers);
 }

@@ -89,17 +89,18 @@ static int lcui_window_to_dp(ptk_window_t *ptk, int value)
         return (int)round(value * 96.0 / ptk_window_get_dpi(ptk));
 }
 
-static void lcui_window_apply_state(lcui_window_t *w)
+static bool lcui_window_apply_state(lcui_window_t *w)
 {
         lcui_window_state_t state;
 
         if (!w->id || !lcui_get_window_state(w->id, &state)) {
-                return;
+                return false;
         }
         ptk_window_set_position(w->ptk, state.x, state.y);
         ptk_window_set_size(w->ptk, lcui_window_to_px(w->ptk, state.width),
                             lcui_window_to_px(w->ptk, state.height));
         ptk_window_set_maximized(w->ptk, state.maximized);
+        return true;
 }
 
 static void lcui_window_save_state(lcui_window_t *w)
@@ -234,8 +235,7 @@ lcui_window_t *lcui_window_create(const lcui_window_options_t *opt)
         if (opt && opt->id) {
                 w->id = y_strdup(opt->id);
                 if (lcui_settings_is_loaded()) {
-                        lcui_window_apply_state(w);
-                        w->state_applied = true;
+                        w->state_applied = lcui_window_apply_state(w);
                 }
         }
         if (!w->state_applied) {
@@ -563,8 +563,7 @@ void lcui_window_apply_pending_states(void)
                 lcui_window_t *w = node->data;
 
                 if (w->id && !w->state_applied && w->ptk) {
-                        lcui_window_apply_state(w);
-                        w->state_applied = true;
+                        w->state_applied = lcui_window_apply_state(w);
                 }
         }
 }
