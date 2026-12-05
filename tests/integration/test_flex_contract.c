@@ -654,6 +654,83 @@ static void test_box_sizing_border_box(void)
         ui_widget_destroy(row);
 }
 
+/* F13: adding a border to a border-box item after layout must keep its outer
+ * width. The intrinsic width cache is content-box based; reusing it while the
+ * new border is also added used to grow the flex line and shift centered
+ * siblings. */
+static void test_border_box_border_change(void)
+{
+        ui_widget_t *row = create_flex("row", 300, 50);
+        ui_widget_t *a = create_block(50, 20);
+        ui_widget_t *b = create_block(50, 20);
+        ui_widget_t *c = create_block(50, 20);
+        float b_x, c_x;
+
+        set_style(row, "justify-content", "center");
+        set_style(a, "box-sizing", "border-box");
+        set_style(b, "box-sizing", "border-box");
+        set_style(c, "box-sizing", "border-box");
+        ui_widget_append(row, a);
+        ui_widget_append(row, b);
+        ui_widget_append(row, c);
+        append_root(row);
+        ui_update();
+
+        b_x = x_in(b, row);
+        c_x = x_in(c, row);
+        set_style(b, "border", "2px solid #000000");
+        ui_update();
+
+        ctest_equal_bool("F13 border-box should keep its outer width",
+                         close_to(b->border_box.width, 50, TOL), true);
+        ctest_equal_bool("F13 border change should not move the item",
+                         close_to(x_in(b, row), b_x, TOL), true);
+        ctest_equal_bool("F13 border change should not move siblings",
+                         close_to(x_in(c, row), c_x, TOL), true);
+
+        ui_widget_destroy(row);
+}
+
+/* F13: an intrinsic-width flex row (min-width: min-content) must not grow when
+ * a fixed-width border-box child gains a border after layout. */
+static void test_border_box_border_change_min_content(void)
+{
+        ui_widget_t *scroll = ui_create_scrollarea();
+        ui_widget_t *content = ui_create_scrollarea_content();
+        ui_widget_t *a = create_block(50, 20);
+        ui_widget_t *b = create_block(50, 20);
+        ui_widget_t *c = create_block(50, 20);
+        float content_width;
+
+        set_px(scroll, "width", 100);
+        set_px(scroll, "height", 50);
+        set_style(content, "display", "flex");
+        set_style(a, "box-sizing", "border-box");
+        set_style(b, "box-sizing", "border-box");
+        set_style(c, "box-sizing", "border-box");
+        set_style(a, "flex", "none");
+        set_style(b, "flex", "none");
+        set_style(c, "flex", "none");
+        ui_widget_append(content, a);
+        ui_widget_append(content, b);
+        ui_widget_append(content, c);
+        ui_widget_append(scroll, content);
+        append_root(scroll);
+        ui_update();
+
+        content_width = content->border_box.width;
+        set_style(b, "border", "2px solid #000000");
+        ui_update();
+
+        ctest_equal_bool(
+            "F13 min-content row should keep its width",
+            close_to(content->border_box.width, content_width, TOL), true);
+        ctest_equal_bool("F13 min-content item should keep its outer width",
+                         close_to(b->border_box.width, 50, TOL), true);
+
+        ui_widget_destroy(scroll);
+}
+
 /* F14: inline-flex participates inline, flex fills the block width. */
 static void test_inline_flex(void)
 {
@@ -1191,6 +1268,10 @@ void test_flex_contract(void)
         ctest_describe("F13 box-sizing content-box",
                        test_box_sizing_content_box);
         ctest_describe("F13 box-sizing border-box", test_box_sizing_border_box);
+        ctest_describe("F13 border-box border change",
+                       test_border_box_border_change);
+        ctest_describe("F13 border-box border change min-content",
+                       test_border_box_border_change_min_content);
         ctest_describe("F14 inline-flex", test_inline_flex);
         ctest_describe("F15 out-of-flow children", test_out_of_flow_children);
         ctest_describe("F15 absolute static position",

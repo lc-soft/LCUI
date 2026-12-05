@@ -497,6 +497,14 @@ static float ui_flexbox_item_max_main_size(ui_flexbox_context_t *ctx,
         if (ctx->column_direction) {
                 float avail_width;
 
+                /* A fixed main size already includes border and padding when
+                 * box-sizing is border-box. Deriving it from the content-box
+                 * intrinsic cache adds a newly applied border twice and makes
+                 * the whole flex line grow. */
+                if (IS_CSS_FIXED_LENGTH(cs, height)) {
+                        return css_obox_height(
+                            cs, ui_widget_fix_height(item, cs->height));
+                }
                 if (item->has_measured &&
                     ui_widget_get_available_width(item, &avail_width) &&
                     fabsf(item->measured_content_width - avail_width) < 0.01f) {
@@ -509,6 +517,9 @@ static float ui_flexbox_item_max_main_size(ui_flexbox_context_t *ctx,
                 return css_obox_height(
                     cs, css_height_from_cbox(
                             cs, item->unconstrained_content_height));
+        }
+        if (IS_CSS_FIXED_LENGTH(cs, width)) {
+                return css_obox_width(cs, ui_widget_fix_width(item, cs->width));
         }
         return css_obox_width(
             cs, css_width_from_cbox(cs, item->unconstrained_content_width));
