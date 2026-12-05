@@ -3,7 +3,7 @@ target("yutil-tests")
     set_kind("binary")
     set_group("tests")
     set_rundir(".")
-    add_deps("yutil")
+    add_deps("yutil", "libthread")
     add_files("*.c")
     if is_plat("windows") then
         add_defines("_CRT_SECURE_NO_WARNINGS")

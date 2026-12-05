@@ -31,163 +31,87 @@
 
 #include <stdio.h>
 #include <stdarg.h>
-#include <stdlib.h>
 #include <wchar.h>
 #include "yutil/keywords.h"
-#include "yutil/list_entry.h"
 #include "yutil/logger.h"
 
 #define BUFFER_SIZE 2048
 
 struct logger_t {
-	char inited;
-	void (*handler)(const char *);
-	void (*handler_w)(const wchar_t *);
-	logger_level_e level;
-};
-
-struct logger_buffer_t {
-	char buffer[BUFFER_SIZE];
-	wchar_t buffer_w[BUFFER_SIZE];
-	list_entry_t buf_entry;
+        void (*handler)(const char *);
+        void (*handler_w)(const wchar_t *);
+        logger_level_e level;
 };
 
 typedef struct logger_t logger_t;
-typedef struct logger_buffer_t logger_buffer_t;
 
 static logger_t logger = { 0 };
-static list_entry_head_t logger_buffer_head = { 0 };
 
-/* buffered output enabled flag */
-static bool is_enabled = false;
-
+/* Level and handlers are configuration state: set them during startup, before
+ * worker threads begin logging. */
 void logger_set_level(logger_level_e level)
 {
-	logger.level = level;
+        logger.level = level;
 }
 
+/* Each call formats into its own stack buffer and performs a single stdio
+ * call. stdio already serializes calls on the same stream, so worker threads
+ * can log concurrently without a logger-owned mutex or shared buffer list.
+ *
+ * A custom handler is invoked concurrently from every logging thread; it must
+ * be thread-safe itself. */
 int logger_log(logger_level_e level, const char *fmt, ...)
 {
-	if (level < logger.level) {
-		return 0;
-	}
-	if (!logger.inited) {
-		list_entry_head_init(&logger_buffer_head, logger_buffer_t,
-				     buf_entry);
-		logger.inited = 1;
-	}
-	int len;
-	va_list args;
-	logger_buffer_t *node;
-	node = (logger_buffer_t *)malloc(sizeof(logger_buffer_t));
-	if (node == NULL)
-		return 0;
+        int len;
+        va_list args;
+        char buffer[BUFFER_SIZE];
 
-	va_start(args, fmt);
-	len = vsnprintf(node->buffer, BUFFER_SIZE, fmt, args);
-	va_end(args);
-	node->buffer[BUFFER_SIZE - 1] = 0;
-	list_entry_add_tail(&logger_buffer_head, &node->buf_entry);
+        if (level < logger.level) {
+                return 0;
+        }
+        buffer[0] = 0;
+        va_start(args, fmt);
+        len = vsnprintf(buffer, BUFFER_SIZE, fmt, args);
+        va_end(args);
+        buffer[BUFFER_SIZE - 1] = 0;
 
-	if (is_enabled) {
-		return 0;
-	}
-	is_enabled = true;
-	while (!list_entry_is_empty(&logger_buffer_head)) {
-		unsigned int i = 0;
-		list_entry_t *entry = NULL;
-		logger_buffer_t *output = NULL;
-		list_entry_head_t logger_buffer_head_copy;
-
-		logger_buffer_head_copy = logger_buffer_head;
-		list_entry_clear(&logger_buffer_head);
-
-		list_entry_for_each_by_length(&logger_buffer_head_copy, i,
-					      entry)
-		{
-			if (output) {
-				free(output);
-			}
-			output = list_entry(&logger_buffer_head_copy, entry,
-					    logger_buffer_t);
-
-			if (logger.handler) {
-				logger.handler((const char *)&output->buffer);
-			} else {
-				printf("%s", output->buffer);
-			}
-		}
-		if (output) {
-			free(output);
-		}
-		list_entry_exit(&logger_buffer_head_copy);
-	}
-	is_enabled = false;
-	return len;
+        if (logger.handler) {
+                logger.handler(buffer);
+        } else {
+                printf("%s", buffer);
+        }
+        return len;
 }
 
 int logger_log_w(logger_level_e level, const wchar_t *fmt, ...)
 {
-	if (level < logger.level) {
-		return 0;
-	}
-	if (!logger.inited) {
-		list_entry_head_init(&logger_buffer_head, logger_buffer_t,
-				     buf_entry);
-		logger.inited = 1;
-	}
-	int len;
-	va_list args;
-	logger_buffer_t *node;
-	node = (logger_buffer_t *)malloc(sizeof(logger_buffer_t));
-	if (node == NULL)
-		return 0;
+        int len;
+        va_list args;
+        wchar_t buffer[BUFFER_SIZE];
 
-	va_start(args, fmt);
-	len =
-	    vswprintf((wchar_t *const)&node->buffer_w, BUFFER_SIZE, fmt, args);
-	va_end(args);
-	node->buffer_w[BUFFER_SIZE - 1] = 0;
-	list_entry_add_tail(&logger_buffer_head, &node->buf_entry);
+        if (level < logger.level) {
+                return 0;
+        }
+        buffer[0] = 0;
+        va_start(args, fmt);
+        len = vswprintf(buffer, BUFFER_SIZE, fmt, args);
+        va_end(args);
+        buffer[BUFFER_SIZE - 1] = 0;
 
-	if (is_enabled) {
-		return 0;
-	}
-	is_enabled = true;
-	while (!list_entry_is_empty(&logger_buffer_head)) {
-		unsigned int i = 0;
-		list_entry_t *entry = NULL;
-		logger_buffer_t *output = { 0 };
-		list_entry_head_t logger_buffer_head_copy;
-
-		logger_buffer_head_copy = logger_buffer_head;
-		list_entry_clear(&logger_buffer_head);
-
-		list_entry_for_each_by_length(&logger_buffer_head_copy, i,
-					      entry)
-		{
-			output = list_entry(&logger_buffer_head_copy, entry,
-					    logger_buffer_t);
-
-			if (logger.handler) {
-				logger.handler_w(
-				    (const wchar_t *)&output->buffer_w);
-			} else {
-				wprintf(L"%s", output->buffer_w);
-			}
-			free(output);
-		}
-	}
-	is_enabled = false;
-	return len;
+        if (logger.handler_w) {
+                logger.handler_w(buffer);
+        } else {
+                wprintf(L"%s", buffer);
+        }
+        return len;
 }
 
 void logger_set_handler(void (*handler)(const char *))
 {
-	logger.handler = handler;
+        logger.handler = handler;
 }
 
 void logger_set_handler_w(void (*handler)(const wchar_t *))
 {
-	logger.handler_w = handler;
+        logger.handler_w = handler;
 }
