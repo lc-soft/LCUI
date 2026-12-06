@@ -16,6 +16,9 @@ extern void test_pandagl_border(void);
 extern void test_pandagl_canvas_mix_equivalence(void);
 extern void test_pandagl_image_reader(void);
 extern void test_pandagl_image_memory_reader(void);
+extern void test_pandagl_image_target_size(void);
+extern void test_pandagl_image_max_pixels(void);
+extern void test_pandagl_image_large_header_target(void);
 extern void test_pandagl_font_load(void);
 extern void test_pandagl_text_edit(void);
 extern void test_pandagl_font_cache(void);
@@ -34,6 +37,10 @@ static const ctest_suite_t suites[] = {
           test_pandagl_canvas_mix_equivalence },
         { "pandagl/image reader", test_pandagl_image_reader },
         { "pandagl/image memory reader", test_pandagl_image_memory_reader },
+        { "pandagl/image target size", test_pandagl_image_target_size },
+        { "pandagl/image max pixels", test_pandagl_image_max_pixels },
+        { "pandagl/image large header target",
+          test_pandagl_image_large_header_target },
         { "pandagl/font load", test_pandagl_font_load },
         { "pandagl/text edit", test_pandagl_text_edit },
         { "pandagl/font cache", test_pandagl_font_cache },

@@ -90,3 +90,76 @@ void test_pandagl_image_memory_reader(void)
                          pd_image_reader_create_from_memory(NULL, 0) == NULL,
                          true);
 }
+
+void test_pandagl_image_target_size(void)
+{
+        const char *files[] = { "test_image_reader.png",
+                                "test_image_reader.bmp",
+                                "test_image_reader.jpg" };
+        int i;
+
+        for (i = 0; i < 3; ++i) {
+                pd_canvas_t out;
+                pd_image_reader_t *reader =
+                    pd_image_reader_create_from_file(files[i]);
+
+                ctest_equal_bool("target reader created", reader != NULL, true);
+                ctest_equal_int("target header",
+                                pd_image_reader_read_header(reader), PD_OK);
+                ctest_equal_int("target source width", reader->header.width,
+                                91);
+                ctest_equal_int("target source height", reader->header.height,
+                                69);
+                pd_image_reader_set_target_size(reader, 40, 30);
+                pd_canvas_init(&out);
+                ctest_equal_int("target read",
+                                pd_image_reader_read_data(reader, &out), PD_OK);
+                ctest_equal_int("target output width", out.width, 40);
+                ctest_equal_int("target output height", out.height, 30);
+                pd_canvas_destroy(&out);
+                pd_image_reader_destroy(reader);
+        }
+}
+
+void test_pandagl_image_large_header_target(void)
+{
+        pd_canvas_t out;
+        pd_error_t err;
+        pd_image_reader_t *reader =
+            pd_image_reader_create_from_file("test_image_reader.bmp");
+
+        ctest_equal_bool("large header reader created", reader != NULL, true);
+        ctest_equal_int("large header read",
+                        pd_image_reader_read_header(reader), PD_OK);
+        /* Claim a 150 MP source while only decoding a 128x96 target. */
+        reader->header.width = 20000;
+        reader->header.height = 7500;
+        pd_image_reader_set_max_pixels(reader, 20000);
+        pd_image_reader_set_target_size(reader, 128, 96);
+        pd_canvas_init(&out);
+        err = pd_image_reader_read_data(reader, &out);
+        ctest_equal_bool("target decode ignores source pixel budget",
+                         err != PD_ERROR_IMAGE_TOO_LARGE, true);
+        ctest_equal_bool("target decode bounded width", out.width <= 128, true);
+        ctest_equal_bool("target decode bounded height", out.height <= 96,
+                         true);
+        pd_canvas_destroy(&out);
+        pd_image_reader_destroy(reader);
+}
+
+void test_pandagl_image_max_pixels(void)
+{
+        pd_canvas_t out;
+        pd_image_reader_t *reader =
+            pd_image_reader_create_from_file("test_image_reader.png");
+
+        ctest_equal_int("max pixels header",
+                        pd_image_reader_read_header(reader), PD_OK);
+        pd_image_reader_set_max_pixels(reader, 1);
+        pd_canvas_init(&out);
+        ctest_equal_int("max pixels rejected",
+                        pd_image_reader_read_data(reader, &out),
+                        PD_ERROR_IMAGE_TOO_LARGE);
+        pd_canvas_destroy(&out);
+        pd_image_reader_destroy(reader);
+}

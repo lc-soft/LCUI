@@ -127,7 +127,22 @@ void pd_jpeg_reader_create(pd_image_reader_t *reader)
 void pd_jpeg_reader_start(pd_image_reader_t *reader)
 {
         pd_jpeg_reader_t *jpeg_reader = reader->reader_data;
-        jpeg_start_decompress(&jpeg_reader->cinfo);
+        j_decompress_ptr cinfo = &jpeg_reader->cinfo;
+
+        if (reader->has_target && reader->target.width > 0) {
+                int denom;
+                for (denom = 8; denom >= 1; denom /= 2) {
+                        if ((reader->header.width + denom - 1) / denom >=
+                            (unsigned)reader->target.width) {
+                                cinfo->scale_num = 1;
+                                cinfo->scale_denom = denom;
+                                break;
+                        }
+                }
+        }
+        jpeg_start_decompress(cinfo);
+        reader->decoded_width = cinfo->output_width;
+        reader->decoded_height = cinfo->output_height;
 }
 
 void pd_jpeg_reader_finish(pd_image_reader_t *reader)
@@ -195,7 +210,9 @@ void pd_jpeg_reader_read_row(pd_image_reader_t *reader, pd_canvas_t *out)
 
         buffer = cinfo->mem->alloc_sarray((j_common_ptr)cinfo, JPOOL_IMAGE,
                                           row_stride, 1);
-        bytep = out->bytes + cinfo->output_scanline * out->bytes_per_row;
+        bytep = out->bytes + (reader->row_buffer ? 0
+                                                 : cinfo->output_scanline *
+                                                       out->bytes_per_row);
         jpeg_read_scanlines(cinfo, buffer, 1);
         for (x = 0; x < out->width; ++x) {
                 k = x * 3;

@@ -55,7 +55,29 @@ typedef struct pd_image_header {
         unsigned int width, height;
 } pd_image_header_t;
 
-typedef struct pd_image_reader {
+typedef struct pd_image_target {
+        int width;
+        int height;
+        bool allow_upscale;
+} pd_image_target_t;
+
+typedef struct pd_image_reader pd_image_reader_t;
+typedef struct pd_image_reader_ops pd_image_reader_ops_t;
+
+struct pd_image_reader_ops {
+        const char *name;
+        pd_image_reader_type_t type;
+        bool (*probe)(pd_file_reader_t *);
+        void (*create)(pd_image_reader_t *);
+        void (*destroy)(pd_image_reader_t *);
+        jmp_buf *(*jmpbuf)(pd_image_reader_t *);
+        pd_error_t (*read_header)(pd_image_reader_t *);
+        void (*start)(pd_image_reader_t *);
+        void (*read_row)(pd_image_reader_t *, pd_canvas_t *);
+        void (*finish)(pd_image_reader_t *);
+};
+
+struct pd_image_reader {
         char error_message[256];
         pd_image_reader_type_t type;
         pd_file_reader_t *file_reader;
@@ -64,13 +86,26 @@ typedef struct pd_image_reader {
         unsigned pass;
         unsigned passes;
         void *reader_data;
-} pd_image_reader_t;
+        const pd_image_reader_ops_t *ops;
+        pd_image_target_t target;
+        bool has_target;
+        bool row_buffer;
+        unsigned decoded_width;
+        unsigned decoded_height;
+        size_t max_pixels;
+};
 
 PD_PUBLIC pd_image_reader_t *pd_image_reader_create(void);
 PD_PUBLIC pd_image_reader_t *pd_image_reader_create_from_file(
     const char *filename);
 PD_PUBLIC pd_image_reader_t *pd_image_reader_create_from_memory(
     const void *data, size_t size);
+
+PD_PUBLIC void pd_image_reader_register_ops(const pd_image_reader_ops_t *ops);
+PD_PUBLIC void pd_image_reader_set_target_size(pd_image_reader_t *reader,
+                                               int width, int height);
+PD_PUBLIC void pd_image_reader_set_max_pixels(pd_image_reader_t *reader,
+                                              size_t max_pixels);
 
 PD_PUBLIC void pd_image_reader_destroy(pd_image_reader_t *reader);
 PD_PUBLIC jmp_buf *pd_image_reader_jmpbuf(pd_image_reader_t *reader);

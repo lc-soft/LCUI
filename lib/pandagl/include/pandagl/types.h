@@ -130,7 +130,8 @@ typedef enum pd_error_t {
         PD_ERROR_IMAGE_HEADER_INVALID,
         PD_ERROR_IMAGE_TYPE_INCORRECT,
         PD_ERROR_IMAGE_DATA_NOT_SUPPORTED,
-        PD_ERROR_IMAGE_READING
+        PD_ERROR_IMAGE_READING,
+        PD_ERROR_IMAGE_TOO_LARGE
 } pd_error_t;
 
 #endif

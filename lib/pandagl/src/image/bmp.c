@@ -112,6 +112,9 @@ void pd_bmp_reader_start(pd_image_reader_t *reader)
         pd_bmp_reader_t *bmp_reader = reader->reader_data;
         /* 信息头中的偏移位置是相对于起始处，需要减去当前已经偏移的位置 */
         long offset = bmp_reader->header.offset - bmp_reader->info.size - 14;
+
+        reader->decoded_width = reader->header.width;
+        reader->decoded_height = reader->header.height;
         pd_file_reader_skip(reader->file_reader, offset);
 }
 
@@ -127,10 +130,34 @@ void pd_bmp_reader_read_row(pd_image_reader_t *reader, pd_canvas_t *graph)
                 return;
         }
         bytes_per_row = (info->bits * info->width + 31) / 32 * 4;
-        if (bytes_per_row < graph->bytes_per_row) {
+        buffer = malloc(bytes_per_row);
+        if (!buffer) {
                 return;
         }
-        buffer = malloc(bytes_per_row);
+        if (reader->row_buffer) {
+                long offset;
+                size_t copy_size;
+
+                offset = bmp_reader->header.offset +
+                         (long)(info->height - 1 - reader->read_row_index) *
+                             (long)bytes_per_row;
+                pd_file_reader_rewind(reader->file_reader);
+                pd_file_reader_skip(reader->file_reader, offset);
+                n = pd_file_reader_read(reader->file_reader, buffer,
+                                        bytes_per_row);
+                if (n == bytes_per_row) {
+                        copy_size = graph->bytes_per_row < bytes_per_row
+                                        ? graph->bytes_per_row
+                                        : bytes_per_row;
+                        memcpy(graph->bytes, buffer, copy_size);
+                }
+                free(buffer);
+                return;
+        }
+        if (bytes_per_row < graph->bytes_per_row) {
+                free(buffer);
+                return;
+        }
         /* 从最后一行开始保存 */
         dest = graph->bytes + graph->bytes_per_row * (graph->height - 1);
         for (row = 0; row < info->height; ++row) {

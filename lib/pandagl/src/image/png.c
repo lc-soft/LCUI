@@ -83,6 +83,9 @@ void pd_png_reader_destroy(pd_image_reader_t *reader)
 void pd_png_reader_start(pd_image_reader_t *reader)
 {
         pd_png_reader_t *png_reader = reader->reader_data;
+
+        reader->decoded_width = reader->header.width;
+        reader->decoded_height = reader->header.height;
         reader->passes = png_set_interlace_handling(png_reader->png_ptr);
         png_set_bgr(png_reader->png_ptr);
         png_set_expand(png_reader->png_ptr);
@@ -149,9 +152,13 @@ pd_error_t pd_png_reader_read_header(pd_image_reader_t *reader)
 void pd_png_reader_read_row(pd_image_reader_t *reader, pd_canvas_t *data)
 {
         pd_png_reader_t *png_reader = reader->reader_data;
-        png_read_row(png_reader->png_ptr,
-                     data->bytes + reader->read_row_index * data->bytes_per_row,
-                     NULL);
+
+        png_read_row(
+            png_reader->png_ptr,
+            data->bytes + (reader->row_buffer
+                               ? 0
+                               : reader->read_row_index * data->bytes_per_row),
+            NULL);
 }
 
 int pd_write_png_file(const char *file_name, const pd_canvas_t *data)
