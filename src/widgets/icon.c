@@ -152,12 +152,6 @@ static void ui_icon_on_init(ui_widget_t *icon)
 
         ui_icon_prototype->proto->init(icon);
         that = ui_widget_add_data(icon, ui_icon_prototype, sizeof(ui_icon_t));
-        that->name = NULL;
-        that->name_class = NULL;
-        that->filled_class = NULL;
-        that->size_class = NULL;
-        that->size = 0;
-        that->filled = false;
         that->library = UI_ICON_LIBRARY_FLUENT;
         ui_icon_update_classes(icon);
 }

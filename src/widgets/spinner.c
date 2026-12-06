@@ -289,10 +289,8 @@ static void ui_spinner_on_init(ui_widget_t *w)
         ui_spinner_t *spinner;
 
         spinner = ui_widget_add_data(w, ui_spinner_prototype, sizeof(*spinner));
-        memset(spinner, 0, sizeof(*spinner));
         spinner->running = true;
         spinner->speed = 1.0f;
-        spinner->angle = 0.0;
         spinner->frame_id = -1;
         spinner->layer = ui_draw_layer_create();
         spinner->content_surface = ui_draw_surface_create();

@@ -237,12 +237,8 @@ static ui_attachment_t *ui_attachment_get_data(ui_widget_t *attachment)
 
 static void ui_attachment_on_init(ui_widget_t *attachment)
 {
-        ui_attachment_t *data = ui_widget_add_data(
-            attachment, ui_attachment_prototype, sizeof(ui_attachment_t));
-
-        if (data) {
-                memset(data, 0, sizeof(ui_attachment_t));
-        }
+        ui_widget_add_data(attachment, ui_attachment_prototype,
+                           sizeof(ui_attachment_t));
 }
 
 static void ui_attachment_sync_status(ui_widget_t *w, const char *const *names,

@@ -919,12 +919,6 @@ static void ui_textinput_on_init(ui_widget_t *w)
 
         edit =
             ui_widget_add_data(w, ui_textinput_proto, sizeof(ui_textinput_t));
-        edit->is_read_only = false;
-        edit->password_char = 0;
-        edit->allow_input_char = NULL;
-        edit->placeholder_visible = false;
-        edit->is_multiline_mode = false;
-        edit->change_pending = false;
         edit->selection_color = pd_rgb(23, 23, 23);
         edit->selection_text_color = pd_rgb(255, 255, 255);
         edit->layer_mask = pd_text_create();
@@ -946,7 +940,6 @@ static void ui_textinput_on_init(ui_widget_t *w)
         ui_widget_set_style_string(edit->selection_style, "pointer-events",
                                    "none");
         w->tab_index = 0;
-        memset(edit->tasks, 0, sizeof(edit->tasks));
         ui_textinput_enable_multiline(w, false);
         pd_text_set_autowrap(edit->layer, true);
         pd_text_set_autowrap(edit->layer_mask, true);

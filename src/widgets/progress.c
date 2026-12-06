@@ -87,7 +87,6 @@ static void ui_progress_on_init(ui_widget_t *w)
         ui_widget_t *indicator;
 
         that = ui_widget_add_data(w, ui_progress_proto, sizeof(ui_progress_t));
-        that->value = 0.0f;
         track = ui_create_widget("progress-track");
         indicator = ui_create_widget("progress-indicator");
         ui_widget_append(track, indicator);

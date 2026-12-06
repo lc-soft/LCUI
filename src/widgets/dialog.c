@@ -774,7 +774,6 @@ static void ui_dialog_on_init(ui_widget_t *w)
         ui_dialog_t *data =
             ui_widget_add_data(w, ui_dialog_prototype, sizeof(*data));
 
-        memset(data, 0, sizeof(*data));
         data->owner = w;
         data->dismissible = true;
         data->close_button = true;

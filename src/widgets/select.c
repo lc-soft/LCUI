@@ -825,7 +825,6 @@ static void ui_select_on_init(ui_widget_t *w)
         ui_select_t *data =
             ui_widget_add_data(w, ui_select_prototype, sizeof(*data));
 
-        memset(data, 0, sizeof(*data));
         data->owner = w;
         data->align_item = true;
         ui_widget_on(w, "click", ui_select_on_click, data);

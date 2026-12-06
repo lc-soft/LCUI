@@ -143,12 +143,8 @@ static void ui_router_view_on_init(ui_widget_t *w)
 
         view = ui_widget_add_data(w, ui_router_view_proto,
                                   sizeof(ui_router_view_t));
-        view->router = NULL;
-        view->watcher = NULL;
-        view->matched_widget = NULL;
         dict_init_string_copy_key_type(&view->cache_dict_type);
         view->cache = dict_create(&view->cache_dict_type, NULL);
-        view->keep_alive = false;
         ui_widget_on(w, "ready", ui_router_view_on_ready, NULL);
 }
 

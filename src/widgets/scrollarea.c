@@ -313,17 +313,7 @@ static void ui_scrollarea_init(ui_widget_t *w)
 {
         ui_scrollarea_t *that = UI_WDIGET_ADD_DATA(w, ui_scrollarea);
 
-        that->scroll_top = 0;
-        that->scroll_left = 0;
-        that->scroll_width = 0;
-        that->scroll_height = 0;
-        that->old_scroll_top = 0;
-        that->old_scroll_left = 0;
         that->touch_point_id = -1;
-        that->is_draggable = false;
-        that->is_dragging = false;
-        that->mouse_x = 0;
-        that->mouse_y = 0;
         that->direction = UI_SCROLLAREA_VERTICAL;
         that->observer =
             ui_mutation_observer_create(ui_scrollarea_on_mutation, w);

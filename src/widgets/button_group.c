@@ -238,7 +238,6 @@ static void ui_button_group_on_init(ui_widget_t *w)
         ui_button_group_t *data = ui_widget_add_data(
             w, ui_button_group_prototype, sizeof(ui_button_group_t));
 
-        memset(data, 0, sizeof(*data));
         data->orientation = UI_BUTTON_GROUP_HORIZONTAL;
         ui_widget_add_status(w, "horizontal");
 }
@@ -258,7 +257,6 @@ static void ui_button_group_separator_on_init(ui_widget_t *w)
             ui_widget_add_data(w, ui_button_group_separator_prototype,
                                sizeof(ui_button_group_separator_t));
 
-        memset(data, 0, sizeof(*data));
         data->orientation = UI_BUTTON_GROUP_SEPARATOR_VERTICAL;
         ui_widget_add_status(w, "vertical");
 }

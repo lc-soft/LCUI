@@ -777,12 +777,7 @@ static void ui_tooltip_on_update(ui_widget_t *w, ui_task_type_t task)
 
 static void ui_tooltip_on_init(ui_widget_t *w)
 {
-        ui_tooltip_t *data =
-            ui_widget_add_data(w, ui_tooltip_prototype, sizeof(ui_tooltip_t));
-
-        memset(data, 0, sizeof(ui_tooltip_t));
-        data->delay = 0;
-        data->open = false;
+        ui_widget_add_data(w, ui_tooltip_prototype, sizeof(ui_tooltip_t));
 }
 
 static void ui_tooltip_on_destroy(ui_widget_t *w)
@@ -807,7 +802,6 @@ static void ui_tooltip_content_on_init(ui_widget_t *w)
         data->side = UI_SIDE_TOP;
         data->align = UI_ALIGN_CENTER;
         data->side_offset = 4;
-        data->align_offset = 0;
 }
 
 static void ui_tooltip_content_on_set_attr(ui_widget_t *w, const char *name,

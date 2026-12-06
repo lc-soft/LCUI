@@ -205,7 +205,6 @@ ui_widget_t *ui_create_toast(void)
         ui_toast_t *data =
             ui_widget_add_data(toast, ui_toast_prototype, sizeof(*data));
 
-        memset(data, 0, sizeof(*data));
         data->owner = toast;
         data->type = UI_TOAST_TYPE_DEFAULT;
         data->duration = UI_TOAST_DEFAULT_DURATION;

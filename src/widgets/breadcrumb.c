@@ -869,7 +869,6 @@ static void ui_breadcrumb_on_init(ui_widget_t *w)
         ui_breadcrumb_t *data =
             ui_widget_add_data(w, ui_breadcrumb_prototype, sizeof(*data));
 
-        memset(data, 0, sizeof(*data));
         data->owner = w;
         data->collapse_from = 1;
         data->collapse_start = -1;

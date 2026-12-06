@@ -318,8 +318,6 @@ static void ui_scrollbar_on_init(ui_widget_t *w)
         ui_scrollbar_t *that = UI_WDIGET_ADD_DATA(w, ui_scrollbar);
 
         that->orientation = UI_SCROLLBAR_VERTICAL;
-        that->is_dragging = false;
-        that->is_draggable = false;
         that->thumb = ui_create_widget("scrollbar-thumb");
         track = ui_create_widget("scrollbar-track");
         corner = ui_create_widget("scrollbar-corner");

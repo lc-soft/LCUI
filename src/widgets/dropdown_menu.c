@@ -1140,12 +1140,10 @@ static void ui_dropdown_menu_content_on_init(ui_widget_t *w)
                                        : ui_dropdown_menu_content_prototype,
                                sizeof(ui_dropdown_menu_content_t));
 
-        data->menu = NULL;
         data->side = submenu ? UI_DROPDOWN_MENU_SIDE_RIGHT
                              : UI_DROPDOWN_MENU_SIDE_BOTTOM;
         data->align = UI_DROPDOWN_MENU_ALIGN_START;
         data->side_offset = submenu ? 4 : 4;
-        data->align_offset = 0;
 }
 
 static void ui_dropdown_menu_content_on_set_attr(ui_widget_t *w,

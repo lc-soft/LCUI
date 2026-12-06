@@ -146,11 +146,6 @@ static void ui_router_link_on_init(ui_widget_t *w)
                                   sizeof(ui_router_link_t));
         link->active_class = y_strdup("router-link-active");
         link->exact_active_class = y_strdup("router-link-exact-active");
-        link->to = NULL;
-        link->replace = false;
-        link->exact = false;
-        link->router = NULL;
-        link->watcher = NULL;
         ui_widget_on(w, "ready", ui_router_link_on_ready, NULL);
         ui_widget_on(w, "click", ui_router_on_click, NULL);
         ui_router_link_proto->proto->init(w);

@@ -97,7 +97,6 @@ static void ui_textcaret_on_init(ui_widget_t *widget)
         caret->task->active = true;
         caret->task->widget = widget;
         caret->blink_interval = 500;
-        caret->visible = false;
         caret->timer_id = ptk_set_interval(caret->blink_interval,
                                            ui_textcaret_on_blink, caret->task);
 }

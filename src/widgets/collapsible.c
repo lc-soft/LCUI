@@ -114,11 +114,8 @@ static void ui_collapsible_on_click(ui_widget_t *w, ui_event_t *e, void *arg)
 
 static void ui_collapsible_on_init(ui_widget_t *w)
 {
-        ui_collapsible_t *data;
-
-        data = ui_widget_add_data(w, ui_collapsible_prototype,
-                                  sizeof(ui_collapsible_t));
-        data->open = false;
+        ui_widget_add_data(w, ui_collapsible_prototype,
+                           sizeof(ui_collapsible_t));
         ui_widget_add_status(w, "closed");
         ui_widget_on(w, "click", ui_collapsible_on_click, NULL);
 }

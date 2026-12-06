@@ -323,13 +323,9 @@ static void ui_shimmer_on_init(ui_widget_t *w)
         ui_shimmer_t *shimmer;
 
         shimmer = ui_widget_add_data(w, ui_shimmer_prototype, sizeof(*shimmer));
-        memset(shimmer, 0, sizeof(*shimmer));
         shimmer->running = true;
         shimmer->color = pd_argb(220, 255, 255, 255);
         shimmer->duration = UI_SHIMMER_DEFAULT_DURATION;
-        shimmer->phase = 0.0f;
-        shimmer->spread = 0.0f;
-        shimmer->spread_set = false;
         shimmer->angle = UI_SHIMMER_DEFAULT_ANGLE;
         shimmer->frame_id = -1;
         shimmer->layer = ui_draw_layer_create();

@@ -235,17 +235,12 @@ static void ui_text_on_init(ui_widget_t *w)
 
         txt = ui_widget_add_data(w, ui_text.prototype, sizeof(ui_text_t));
         txt->widget = w;
-        txt->task.update_content = false;
-        txt->task.content = NULL;
-        txt->content = NULL;
-        txt->base_content = NULL;
         txt->trimming = true;
         txt->layer = pd_text_create();
         pd_text_set_autowrap(txt->layer, true);
         pd_text_set_multiline(txt->layer, true);
         pd_text_set_style_tag(txt->layer, true);
         ui_text_style_init(&txt->style);
-        txt->layer_scale = 0.0f;
         txt->node.data = txt;
         txt->node.prev = txt->node.next = NULL;
         list_append_node(&ui_text.list, &txt->node);

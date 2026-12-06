@@ -346,7 +346,6 @@ static void ui_popover_content_on_init(ui_widget_t *w)
         data->side = UI_SIDE_BOTTOM;
         data->align = UI_ALIGN_CENTER;
         data->side_offset = 4;
-        data->align_offset = 0;
 }
 
 static void ui_popover_content_on_set_attr(ui_widget_t *w, const char *name,

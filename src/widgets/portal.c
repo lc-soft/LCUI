@@ -482,18 +482,6 @@ static void ui_portal_on_init(ui_widget_t *w)
 
         data = ui_widget_add_data(w, ui_portal_prototype, sizeof(*data));
         data->owner = w;
-        data->content = NULL;
-        data->passthrough = false;
-        data->outside_close = false;
-        data->follow_anchor = false;
-        data->anchor = NULL;
-        data->scroll_parents = NULL;
-        data->scroll_tops = NULL;
-        data->scroll_lefts = NULL;
-        data->scroll_parent_count = 0;
-        data->content_x = 0;
-        data->content_y = 0;
-        data->open = false;
         ui_widget_on(w, "portal-outside", ui_portal_on_outside, NULL);
 }
 

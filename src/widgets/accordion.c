@@ -732,10 +732,7 @@ static void ui_accordion_on_afterlayout(ui_widget_t *w, ui_event_t *e,
 
 static void ui_accordion_on_init(ui_widget_t *w)
 {
-        ui_accordion_t *data =
-            ui_widget_add_data(w, ui_accordion_prototype, sizeof(*data));
-
-        memset(data, 0, sizeof(*data));
+        ui_widget_add_data(w, ui_accordion_prototype, sizeof(ui_accordion_t));
         ui_widget_on(w, "afterlayout", ui_accordion_on_afterlayout, NULL);
         ui_widget_on(w, "click", ui_accordion_on_click, NULL);
         ui_widget_on(w, "keydown", ui_accordion_on_keydown, NULL);
@@ -743,10 +740,8 @@ static void ui_accordion_on_init(ui_widget_t *w)
 
 static void ui_accordion_item_on_init(ui_widget_t *w)
 {
-        ui_accordion_item_t *data =
-            ui_widget_add_data(w, ui_accordion_item_prototype, sizeof(*data));
-
-        memset(data, 0, sizeof(*data));
+        ui_widget_add_data(w, ui_accordion_item_prototype,
+                           sizeof(ui_accordion_item_t));
         ui_widget_add_status(w, "closed");
 }
 
