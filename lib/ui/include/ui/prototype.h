@@ -28,6 +28,9 @@ LIBUI_PUBLIC bool ui_check_widget_prototype(ui_widget_t *w,
                                             const ui_widget_prototype_t *proto);
 LIBUI_PUBLIC void *ui_widget_get_data(ui_widget_t *widget,
                                       ui_widget_prototype_t *proto);
+/* Add a zero-initialized data block for a widget prototype. The returned
+ * memory is owned by the widget and released when the widget is destroyed.
+ * Returns NULL on allocation failure. */
 LIBUI_PUBLIC void *ui_widget_add_data(ui_widget_t *widget,
                                       ui_widget_prototype_t *proto,
                                       size_t data_size);

@@ -174,7 +174,7 @@ void *ui_widget_add_data(ui_widget_t *widget, ui_widget_prototype_t *proto,
         if (!list) {
                 return NULL;
         }
-        data = malloc(data_size);
+        data = calloc(1, data_size);
         list[widget->data.length].data = data;
         list[widget->data.length].proto = proto;
         widget->data.list = list;
