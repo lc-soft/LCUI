@@ -182,6 +182,33 @@ void ui_widget_get_offset(ui_widget_t *w, ui_widget_t *parent, float *offset_x,
         }
 }
 
+/* Clip rect (already translated into the parent's coordinate space) to the
+ * parent's padding box in that same space. The padding box carries its own
+ * position, so an ancestor that is not at the origin (for example a bottom
+ * film-view strip) must not be treated as if it started at (0, 0). */
+static void ui_rect_clip_to_box(ui_rect_t *rect, const ui_rect_t *box)
+{
+        float right = rect->x + rect->width;
+        float bottom = rect->y + rect->height;
+        float box_right = box->x + box->width;
+        float box_bottom = box->y + box->height;
+
+        if (rect->x < box->x) {
+                rect->x = box->x;
+        }
+        if (rect->y < box->y) {
+                rect->y = box->y;
+        }
+        if (right > box_right) {
+                right = box_right;
+        }
+        if (bottom > box_bottom) {
+                bottom = box_bottom;
+        }
+        rect->width = right > rect->x ? right - rect->x : 0;
+        rect->height = bottom > rect->y ? bottom - rect->y : 0;
+}
+
 bool ui_widget_in_viewport(ui_widget_t *w)
 {
         list_node_t *node;
@@ -229,8 +256,7 @@ bool ui_widget_in_viewport(ui_widget_t *w)
                 }
                 rect.x += parent->padding_box.x;
                 rect.y += parent->padding_box.y;
-                ui_rect_correct(&rect, parent->padding_box.width,
-                                parent->padding_box.height);
+                ui_rect_clip_to_box(&rect, &parent->padding_box);
                 if (rect.width < 1 || rect.height < 1) {
                         return false;
                 }

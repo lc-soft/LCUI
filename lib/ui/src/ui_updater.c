@@ -26,6 +26,7 @@
 #include "ui_updater.h"
 #include "ui_mutation_observer.h"
 #include "ui_widget_style.h"
+#include "ui_widget_image.h"
 #include "ui_widget_observer.h"
 #include "ui_resizer.h"
 #include "ui_widget_layout.h"
@@ -614,6 +615,7 @@ void ui_updater_update(ui_updater_t *updater, ui_widget_t *root)
         ui_process_image_events();
         ui_process_events();
         ui_updater_update_widget(updater, root);
+        ui_widget_image_update_visibility();
         updater->metrics = ui_metrics;
         updater->refresh_all = false;
         ui_process_mutations(root);

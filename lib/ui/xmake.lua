@@ -15,3 +15,14 @@ target("libui")
     elseif is_plat("windows") then
         add_defines("LIBUI_DLL_EXPORT")
     end
+
+target("libui-tests")
+    set_default(false)
+    set_kind("binary")
+    set_group("tests")
+    set_rundir(os.projectdir() .. "/lib/pandagl/tests/fixtures")
+    add_files("tests/main.c", "tests/test_image_target.c", "tests/test_image_cache.c", "tests/test_image_loader.c")
+    add_includedirs("src")
+    add_deps("ctest", "libui")
+    add_rules("tests.runnable")
+    add_tests("default", { group = "tests" })

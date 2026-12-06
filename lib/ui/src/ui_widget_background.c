@@ -16,6 +16,7 @@
 #include <ui/metrics.h>
 #include "ui_widget_background.h"
 #include "ui_widget_border.h"
+#include "ui_widget_image.h"
 
 void ui_widget_paint_background(ui_widget_t *w, pd_context_t *ctx,
                                 ui_widget_actual_style_t *style)
@@ -29,7 +30,7 @@ void ui_widget_paint_background(ui_widget_t *w, pd_context_t *ctx,
         }
         bg.color.value = s->background_color;
         if (s->background_image) {
-                bg.image = (pd_canvas_t *)ui_get_image(s->background_image);
+                bg.image = (pd_canvas_t *)ui_widget_get_background_image(w);
         } else {
                 bg.image = NULL;
         }

@@ -9,181 +9,192 @@
  * in the LICENSE.TXT file in the root directory of this source tree.
  */
 
-#include <stdio.h>
 #include <stdlib.h>
-#include <assert.h>
-#include <yutil.h>
-#include <thread.h>
+
 #include <pandagl.h>
 #include <ui/image.h>
 
-#define UI_IMAGE_PROGRESS_EVENT_INTERVAL 100
+#include "ui_image.h"
+#include "ui_image_cache.h"
+#include "ui_image_loader.h"
+#include "ui_image_target.h"
 
-typedef struct ui_image_event_listener {
-        ui_image_event_type_t type;
-        void *data;
-        ui_image_event_handler_t handler;
-} ui_image_event_listener_t;
+#define UI_IMAGE_DPI_PERCENT 100
 
-typedef struct ui_image_source {
-        ui_image_t image;
-        size_t refs_count;
-        pd_image_reader_t *reader;
-        /** list_t<ui_image_event_listener_t> */
-        list_t listeners;
-        list_node_t node;
-} ui_image_source_t;
-
-typedef struct ui_image_mutation {
-        ui_image_event_type_t type;
-        ui_image_source_t *src;
-        list_node_t node;
-} ui_image_mutation_t;
-
-typedef struct ui_image_loader {
-        int64_t progress_tick_time;
-        void (*callback)(ui_image_t *);
-
-        /** serializes the loader thread and the UI thread */
-        thread_mutex_t mutex;
-
-        /** dict_t<string, ui_image_source_t*> */
-        dict_t *cache;
-        dict_type_t dict_type;
-
-        /** list_t<ui_image_mutation_t*> */
-        list_t mutations;
-
-        /** list_t<ui_image_source_t*> */
-        list_t images;
-
-        bool changed;
-} ui_image_loader_t;
-
-static ui_image_loader_t ui_image_loader;
-
-static void ui_image_force_destroy(ui_image_source_t *src)
+static ui_image_cache_variant_t *ui_image_variant_cast(ui_image_t *image)
 {
-        list_destroy(&src->listeners, free);
-        pd_image_reader_destroy(src->reader);
-        pd_canvas_destroy(&src->image.data);
-        free(src->image.path);
-        src->reader = NULL;
-        src->refs_count = 0;
-        src->image.path = NULL;
-        free(src);
-}
-
-static void ui_image_loader_add_mutation(ui_image_source_t *src,
-                                         ui_image_event_type_t type)
-{
-        ui_image_mutation_t *mutation;
-
-        mutation = malloc(sizeof(ui_image_mutation_t));
-        mutation->type = type;
-        mutation->src = src;
-        mutation->node.data = mutation;
-        list_append_node(&ui_image_loader.mutations, &mutation->node);
-}
-
-static void ui_image_loader_process_mutation(ui_image_mutation_t *mutation)
-{
-        list_node_t *node, *next;
-        ui_image_event_listener_t *listener;
-        ui_image_event_t e = { .image = &mutation->src->image,
-                               .type = mutation->type };
-
-        for (node = list_get_first_node(&mutation->src->listeners); node;
-             node = next) {
-                next = node->next;
-                listener = node->data;
-                if (listener->type == mutation->type) {
-                        e.image = &mutation->src->image;
-                        e.data = listener->data;
-                        listener->handler(&e);
-                }
-        }
+        return (ui_image_cache_variant_t *)image;
 }
 
 ui_image_t *ui_get_image(const char *path)
 {
-        ui_image_t *image;
+        ui_image_variant_key_t key;
+        ui_image_source_t *src;
 
-        thread_mutex_lock(&ui_image_loader.mutex);
-        image = dict_fetch_value(ui_image_loader.cache, path);
-        thread_mutex_unlock(&ui_image_loader.mutex);
-        return image;
+        if (!path) {
+                return NULL;
+        }
+        ui_image_loader_lock();
+        src = ui_image_source_lookup(path);
+        if (!src) {
+                ui_image_loader_unlock();
+                return NULL;
+        }
+        key.path = path;
+        key.target_long = 0;
+        key.dpi_percent = UI_IMAGE_DPI_PERCENT;
+        key.kind = UI_IMAGE_VARIANT_FULL;
+        {
+                ui_image_t *image = ui_image_variant_find(src, &key);
+
+                ui_image_loader_unlock();
+                return image;
+        }
 }
 
 ui_image_t *ui_image_create(const char *path)
 {
-        ui_image_source_t *src;
+        ui_image_request_t req = { 0, 0, UI_IMAGE_FIT_CONTAIN, true };
 
-        thread_mutex_lock(&ui_image_loader.mutex);
-        src = (ui_image_source_t *)dict_fetch_value(ui_image_loader.cache, path);
-        if (src) {
-                src->refs_count++;
-                list_unlink(&ui_image_loader.images, &src->node);
-        } else {
-                src = malloc(sizeof(ui_image_source_t));
-                if (!src) {
-                        thread_mutex_unlock(&ui_image_loader.mutex);
-                        return NULL;
-                }
-                src->image.error = PD_OK;
-                src->refs_count = 1;
-                src->image.state = UI_IMAGE_STATE_PENDING;
-                src->image.path = y_strdup(path);
-                src->node.data = src;
-                pd_canvas_init(&src->image.data);
-                list_create(&src->listeners);
-                dict_add(ui_image_loader.cache, src->image.path, src);
+        return ui_image_request(path, &req);
+}
+
+ui_image_t *ui_image_request(const char *path, const ui_image_request_t *req)
+{
+        ui_image_request_t natural = { 0, 0, UI_IMAGE_FIT_CONTAIN, false };
+        ui_image_variant_key_t key;
+        ui_image_source_t *src;
+        ui_image_cache_variant_t *variant;
+        ui_image_variant_kind_t kind;
+        int target_width, target_height;
+
+        if (!path) {
+                return NULL;
         }
-        list_insert_node(&ui_image_loader.images, 0, &src->node);
-        ui_image_loader.changed = true;
-        ui_image_loader.progress_tick_time = y_gettime();
-        if (ui_image_loader.callback) {
-                ui_image_loader.callback(&src->image);
+        if (!req) {
+                req = &natural;
         }
-        thread_mutex_unlock(&ui_image_loader.mutex);
-        return &src->image;
+        ui_image_loader_lock();
+        src = ui_image_source_get(path);
+        if (!src || !ui_image_probe_meta(src)) {
+                ui_image_loader_unlock();
+                return NULL;
+        }
+        if (!ui_image_compute_target(req, (int)src->header.width,
+                                     (int)src->header.height, 1.f,
+                                     &target_width, &target_height, &kind)) {
+                ui_image_loader_unlock();
+                return NULL;
+        }
+        key.path = path;
+        key.target_long =
+            kind == UI_IMAGE_VARIANT_FULL
+                ? 0
+                : (target_width > target_height ? target_width : target_height);
+        key.dpi_percent = UI_IMAGE_DPI_PERCENT;
+        key.kind = kind;
+
+        variant = (ui_image_cache_variant_t *)ui_image_variant_alloc(
+            src, &key, target_width, target_height);
+        logger_info("[ui-image] request: %s target=%dx%d kind=%d variant=%p "
+                    "state=%d\n",
+                    path, target_width, target_height, (int)kind,
+                    (void *)variant, variant ? (int)variant->image.state : -1);
+        if (variant && variant->image.state != UI_IMAGE_STATE_LOADING) {
+                ui_image_loader_push(&variant->image,
+                                     req->full ? UI_IMAGE_PRIORITY_PINNED
+                                               : UI_IMAGE_PRIORITY_VISIBLE);
+        }
+        ui_image_loader_unlock();
+        if (!variant) {
+                return NULL;
+        }
+        ui_image_notify_loader();
+        return &variant->image;
 }
 
 void ui_image_destroy(ui_image_t *image)
 {
-        thread_mutex_lock(&ui_image_loader.mutex);
-        assert(((ui_image_source_t *)image)->refs_count > 0);
-        ((ui_image_source_t *)image)->refs_count--;
-        thread_mutex_unlock(&ui_image_loader.mutex);
+        if (!image) {
+                return;
+        }
+        ui_image_loader_lock();
+        ui_image_variant_release(image);
+        ui_image_loader_unlock();
+}
+
+bool ui_image_pin(ui_image_t *image, bool pinned)
+{
+        bool ok;
+
+        if (!image) {
+                return false;
+        }
+        ui_image_loader_lock();
+        ok = ui_image_variant_pin(image, pinned);
+        ui_image_loader_unlock();
+        return ok;
+}
+
+const ui_image_preview_t *ui_image_get_preview(ui_image_t *image)
+{
+        ui_image_cache_variant_t *variant;
+
+        const ui_image_preview_t *preview;
+
+        if (!image) {
+                return NULL;
+        }
+        variant = ui_image_variant_cast(image);
+        ui_image_loader_lock();
+        preview = variant->source ? variant->source->preview : NULL;
+        ui_image_loader_unlock();
+        return preview;
 }
 
 bool ui_image_add_event_listener(ui_image_t *image, ui_image_event_type_t type,
                                  ui_image_event_handler_t handler, void *data)
 {
-        ui_image_event_t ev = { .type = type, .image = image, .data = data };
-        ui_image_event_listener_t *listener;
+        ui_image_cache_variant_t *variant;
+        ui_image_listener_t *listener;
+        ui_image_event_t ev;
         bool complete;
+        bool has_preview;
 
-        thread_mutex_lock(&ui_image_loader.mutex);
+        if (!image) {
+                return false;
+        }
+        variant = ui_image_variant_cast(image);
+        ui_image_loader_lock();
         complete = image->state == UI_IMAGE_STATE_COMPLETE;
-        if (!complete) {
-                listener = malloc(sizeof(ui_image_event_listener_t));
-                if (listener == NULL) {
-                        thread_mutex_unlock(&ui_image_loader.mutex);
+        has_preview = variant->source && variant->source->preview != NULL;
+        /* A complete image can still emit a future PREVIEW mutation when the
+         * preview pass has not run yet, so keep that listener registered. */
+        if (!complete || (type == UI_IMAGE_EVENT_PREVIEW && !has_preview)) {
+                listener = malloc(sizeof(ui_image_listener_t));
+                if (!listener) {
+                        ui_image_loader_unlock();
                         return false;
                 }
                 listener->type = type;
                 listener->handler = handler;
                 listener->data = data;
-                list_append(&((ui_image_source_t *)image)->listeners, listener);
+                listener->node.data = listener;
+                list_append_node(&variant->listeners, &listener->node);
+                ui_image_loader_unlock();
+                return true;
         }
-        thread_mutex_unlock(&ui_image_loader.mutex);
-        if (complete) {
-                if ((image->error == PD_OK && type == UI_IMAGE_EVENT_LOAD) ||
-                    (image->error != PD_OK && type == UI_IMAGE_EVENT_ERROR)) {
+        ui_image_loader_unlock();
+
+        ev.type = type;
+        ev.image = image;
+        ev.data = data;
+        if ((image->error == PD_OK && type == UI_IMAGE_EVENT_LOAD) ||
+            (image->error != PD_OK && type == UI_IMAGE_EVENT_ERROR) ||
+            (type == UI_IMAGE_EVENT_PREVIEW && has_preview)) {
+                if (handler) {
                         handler(&ev);
                 }
-                return true;
         }
         return true;
 }
@@ -194,193 +205,145 @@ bool ui_image_remove_event_listener(ui_image_t *image,
                                     void *data)
 {
         list_node_t *node, *next;
-        ui_image_source_t *src = (ui_image_source_t *)image;
-        ui_image_event_listener_t *listener;
+        ui_image_cache_variant_t *variant;
+        ui_image_listener_t *listener;
         bool removed = false;
 
-        thread_mutex_lock(&ui_image_loader.mutex);
-        for (node = list_get_first_node(&src->listeners); node; node = next) {
+        if (!image) {
+                return false;
+        }
+        variant = ui_image_variant_cast(image);
+        ui_image_loader_lock();
+        for (node = list_get_first_node(&variant->listeners); node;
+             node = next) {
                 next = node->next;
                 listener = node->data;
                 if (listener->type == type && listener->handler == handler &&
                     listener->data == data) {
-                        list_delete_node(&src->listeners, node);
+                        list_unlink(&variant->listeners, node);
                         free(listener);
                         removed = true;
                 }
         }
-        thread_mutex_unlock(&ui_image_loader.mutex);
+        ui_image_loader_unlock();
         return removed;
 }
 
-static bool ui_image_loader_create_reader(ui_image_source_t *src)
+ui_image_query_result_t ui_image_query_target_async(
+    const char *path, const ui_image_request_t *req, int *width, int *height,
+    ui_image_variant_kind_t *kind, size_t *file_size, int *source_width,
+    int *source_height)
 {
-        src->reader = pd_image_reader_create_from_file(src->image.path);
-        if (!src->reader) {
-                src->image.error = PD_ERROR_NOT_FOUND;
-                return false;
+        ui_image_source_t *src;
+        ui_image_query_result_t result = UI_IMAGE_QUERY_ERROR;
+        bool wake_loader = false;
+
+        if (!path || !req || !width || !height || !kind) {
+                return UI_IMAGE_QUERY_ERROR;
         }
-        src->image.error = pd_image_reader_read_header(src->reader);
-        if (src->image.error != PD_OK) {
-                pd_image_reader_destroy(src->reader);
-                src->reader = NULL;
-                return false;
+        *width = 0;
+        *height = 0;
+        if (file_size) {
+                *file_size = 0;
         }
-        src->image.error =
-            pd_image_reader_create_buffer(src->reader, &src->image.data);
-        if (src->image.error != PD_OK) {
-                pd_image_reader_destroy(src->reader);
-                src->reader = NULL;
-                return false;
+        if (source_width) {
+                *source_width = 0;
         }
-        return true;
+        if (source_height) {
+                *source_height = 0;
+        }
+        ui_image_loader_lock();
+        src = ui_image_source_get(path);
+        if (!src) {
+                ui_image_loader_unlock();
+                return UI_IMAGE_QUERY_ERROR;
+        }
+        if (src->meta_state == UI_IMAGE_META_READY) {
+                if (ui_image_compute_target(req, (int)src->header.width,
+                                            (int)src->header.height, 1.f, width,
+                                            height, kind)) {
+                        result = UI_IMAGE_QUERY_READY;
+                }
+                if (file_size) {
+                        *file_size = src->file_size;
+                }
+                if (source_width) {
+                        *source_width = (int)src->header.width;
+                }
+                if (source_height) {
+                        *source_height = (int)src->header.height;
+                }
+                ui_image_loader_unlock();
+                return result;
+        }
+        if (src->meta_state == UI_IMAGE_META_UNKNOWN) {
+                ui_image_probe_enqueue(src);
+                result = UI_IMAGE_QUERY_PENDING;
+                wake_loader = true;
+        } else if (src->meta_state == UI_IMAGE_META_PROBING) {
+                result = UI_IMAGE_QUERY_PENDING;
+        } else {
+                result = UI_IMAGE_QUERY_ERROR;
+        }
+        logger_debug("[ui-image] query: %s meta=%d req=%dx%d -> result=%d "
+                     "target=%dx%d\n",
+                     path, (int)src->meta_state, req->width, req->height,
+                     (int)result, *width, *height);
+        ui_image_loader_unlock();
+        if (wake_loader) {
+                /* Wake the loader as soon as a probe is queued; otherwise it
+                 * only notices the work on its 1s timeout, which delays the
+                 * first paint of CSS background images. */
+                ui_image_notify_loader();
+        }
+        return result;
 }
 
-static void ui_image_loader_reject(ui_image_source_t *src)
+void ui_image_set_cache_limits(size_t full_bytes, size_t thumb_bytes)
 {
-        src->image.state = UI_IMAGE_STATE_COMPLETE;
-        ui_image_loader_add_mutation(src, UI_IMAGE_EVENT_ERROR);
+        ui_image_loader_lock();
+        ui_image_cache_set_limits(full_bytes, thumb_bytes);
+        ui_image_loader_unlock();
 }
 
-static void ui_image_loader_load(ui_image_source_t *src)
+void ui_image_get_cache_stats(ui_image_cache_stats_t *stats)
 {
-        if (src->image.state == UI_IMAGE_STATE_COMPLETE) {
-                return;
-        }
-        if (src->image.state == UI_IMAGE_STATE_PENDING) {
-                if (!ui_image_loader_create_reader(src)) {
-                        ui_image_loader_reject(src);
-                        return;
-                }
-                src->image.state = UI_IMAGE_STATE_LOADING;
-                pd_image_reader_start(src->reader);
-        }
-        if (setjmp(*pd_image_reader_jmpbuf(src->reader))) {
-                src->image.error = PD_ERROR_IMAGE_READING;
-                ui_image_loader_reject(src);
-                return;
-        }
-        while (src->image.state != UI_IMAGE_STATE_COMPLETE &&
-               !ui_image_loader.changed) {
-                pd_image_reader_read_row(src->reader, &src->image.data);
-                src->image.progress =
-                    src->reader->passes > 0
-                        ? 100.f * src->reader->read_row_index /
-                              src->reader->header.height *
-                              (src->reader->pass + 1) / src->reader->passes
-                        : 0;
-                if (src->reader->read_row_index >= src->reader->header.height) {
-                        src->reader->read_row_index = 0;
-                        src->reader->pass++;
-                }
-                if (src->reader->pass >= src->reader->passes) {
-                        pd_image_reader_finish(src->reader);
-                        src->image.state = UI_IMAGE_STATE_COMPLETE;
-                        src->image.progress = 100;
-                        ui_image_loader_add_mutation(src, UI_IMAGE_EVENT_LOAD);
-                }
-        }
+        ui_image_loader_lock();
+        ui_image_cache_get_stats(stats);
+        ui_image_loader_unlock();
+}
+
+void ui_image_set_preview_threshold(int long_edge)
+{
+        ui_image_set_preview_threshold_internal(long_edge);
 }
 
 void ui_load_images(void)
 {
-        list_node_t *node;
-
-        thread_mutex_lock(&ui_image_loader.mutex);
-        do {
-                ui_image_loader.changed = false;
-                for (list_each(node, &ui_image_loader.images)) {
-                        if (ui_image_loader.changed) {
-                                break;
-                        }
-                        ui_image_loader_load(node->data);
-                }
-        } while (ui_image_loader.changed);
-        thread_mutex_unlock(&ui_image_loader.mutex);
+        ui_image_load_pending();
 }
 
 void ui_process_image_events(void)
 {
-        int64_t now;
-        list_node_t *node;
-        list_t mutations;
-        list_t loading;
-        ui_image_source_t *src;
-        ui_image_mutation_t mutation = { .type = UI_IMAGE_EVENT_PROGRESS };
-
-        now = y_gettime();
-        list_create(&mutations);
-        list_create(&loading);
-        thread_mutex_lock(&ui_image_loader.mutex);
-        list_concat(&mutations, &ui_image_loader.mutations);
-        if (now >= ui_image_loader.progress_tick_time) {
-                ui_image_loader.progress_tick_time =
-                    now + UI_IMAGE_PROGRESS_EVENT_INTERVAL;
-                for (list_each(node, &ui_image_loader.images)) {
-                        src = node->data;
-                        if (src->image.state == UI_IMAGE_STATE_LOADING) {
-                                list_append(&loading, src);
-                        }
-                }
-        }
-        thread_mutex_unlock(&ui_image_loader.mutex);
-        for (list_each(node, &mutations)) {
-                ui_image_loader_process_mutation(node->data);
-        }
-        list_destroy_without_node(&mutations, free);
-        for (list_each(node, &loading)) {
-                mutation.src = node->data;
-                ui_image_loader_process_mutation(&mutation);
-        }
-        list_destroy(&loading, NULL);
+        ui_image_process_mutations();
 }
 
 void ui_clear_images(void)
 {
-        ui_image_source_t *src;
-        dict_entry_t *entry;
-        dict_iterator_t *iter;
-
-        thread_mutex_lock(&ui_image_loader.mutex);
-        iter = dict_get_safe_iterator(ui_image_loader.cache);
-        while ((entry = dict_next(iter))) {
-                src = dict_get_val(entry);
-                if (src->refs_count < 1) {
-                        logger_debug(
-                            "[ui-image-loader] free unused image: %s\n",
-                            src->image.path);
-                        dict_delete(ui_image_loader.cache, src->image.path);
-                        list_unlink(&ui_image_loader.images, &src->node);
-                        ui_image_force_destroy(src);
-                }
-        }
-        dict_destroy_iterator(iter);
-        thread_mutex_unlock(&ui_image_loader.mutex);
+        ui_image_clear_cache();
 }
 
 void ui_init_image_loader(void)
 {
-        thread_mutex_init(&ui_image_loader.mutex);
-        dict_init_string_key_type(&ui_image_loader.dict_type);
-        ui_image_loader.cache = dict_create(&ui_image_loader.dict_type, NULL);
-        ui_image_loader.progress_tick_time = y_gettime();
-        list_create(&ui_image_loader.images);
-        list_create(&ui_image_loader.mutations);
+        ui_image_loader_init();
 }
 
 void ui_destroy_image_loader(void)
 {
-        list_destroy_without_node(
-            &ui_image_loader.images,
-            (list_item_destructor_t)ui_image_force_destroy);
-        dict_destroy(ui_image_loader.cache);
-        ui_image_loader.cache = NULL;
-        thread_mutex_destroy(&ui_image_loader.mutex);
+        ui_image_loader_destroy();
 }
 
 void ui_set_image_loader_callback(void (*callback)(ui_image_t *))
 {
-        thread_mutex_lock(&ui_image_loader.mutex);
-        ui_image_loader.callback = callback;
-        thread_mutex_unlock(&ui_image_loader.mutex);
+        ui_image_set_loader_callback(callback);
 }

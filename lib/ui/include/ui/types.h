@@ -421,6 +421,9 @@ struct ui_widget {
         ui_widget_data_t data;
         ui_widget_extra_data_t *extra;
 
+        /** Background image request (owned by lib/ui/src/ui_widget_image.c) */
+        struct ui_widget_image *image;
+
         /**
          * Prototype chain
          * It is used to implement the inheritance of widgets,

@@ -17,6 +17,7 @@
 #include <ui/style.h>
 #include <ui/image.h>
 #include "ui_widget.h"
+#include "ui_widget_image.h"
 #include "ui_widget_style.h"
 
 css_selector_node_t *ui_widget_create_selector_node(ui_widget_t *w)
@@ -351,9 +352,8 @@ void ui_widget_resolve_background(ui_widget_t *w)
         if (!s->background_image) {
                 return;
         }
-        image = ui_get_image(s->background_image);
-        if (!image || image->state != UI_IMAGE_STATE_COMPLETE ||
-            image->error != PD_OK) {
+        image = ui_widget_get_background_image(w);
+        if (!image) {
                 return;
         }
         img = &image->data;
@@ -445,64 +445,21 @@ void ui_widget_resolve_background(ui_widget_t *w)
         }
 }
 
-static void ui_widget_on_image_load(ui_image_event_t *e)
-{
-        ui_widget_resolve_background(e->data);
-}
-
-static void ui_widget_on_image_load_start(ui_image_event_t *e)
-{
-        ui_widget_on_image_load(e);
-        ui_image_off_progress(e->image, ui_widget_on_image_load_start, e->data);
-}
-
-static void ui_widget_on_image_progress(ui_image_event_t *e)
-{
-        ui_widget_mark_dirty_rect(e->data, NULL, UI_BOX_TYPE_GRAPH_BOX);
-}
-
 static void ui_widget_destroy_background_style(ui_widget_t *w)
 {
-        ui_image_t *image;
-
-        if (w->computed_style.background_image) {
-                image = ui_get_image(w->computed_style.background_image);
-                if (image) {
-                        ui_image_off_load(image, ui_widget_on_image_load, w);
-                        ui_image_off_progress(image,
-                                              ui_widget_on_image_load_start, w);
-                        ui_image_off_progress(image,
-                                              ui_widget_on_image_progress, w);
-                        ui_image_destroy(image);
-                }
-        }
+        ui_widget_image_release(w);
 }
 
 void ui_widget_compute_style(ui_widget_t *w)
 {
-        ui_image_t *image;
-        ui_image_event_t e;
-        css_computed_style_t *s = &w->computed_style;
-
         if (w->parent) {
-                css_compute_absolute_values(&w->parent->computed_style, s,
-                                            &ui_metrics);
-        }
-        if (s->background_image) {
-                image = ui_get_image(s->background_image);
-                if (image->state == UI_IMAGE_STATE_COMPLETE &&
-                    image->error == PD_OK) {
-                        e.type = UI_IMAGE_EVENT_LOAD;
-                        e.data = w;
-                        e.image = image;
-                        ui_widget_on_image_load(&e);
-                }
+                css_compute_absolute_values(&w->parent->computed_style,
+                                            &w->computed_style, &ui_metrics);
         }
 }
 
 void ui_widget_update_style(ui_widget_t *w)
 {
-        ui_image_t *image;
         css_computed_style_t new_style;
         css_style_decl_t *style;
         char *old_background = NULL;
@@ -530,20 +487,16 @@ void ui_widget_update_style(ui_widget_t *w)
         reuse_background =
             old_background && new_style.background_image &&
             strcmp(old_background, new_style.background_image) == 0;
-        if (!reuse_background) {
-                ui_widget_destroy_background_style(w);
-        }
         css_computed_style_destroy(&w->specified_style);
         w->specified_style = new_style;
         w->computed_style = new_style;
-        if (reuse_background) {
+        /* Rebuild the request only when the URL changed. A style refresh keeps
+         * the existing variant (and any resolved cover crop). */
+        if (!reuse_background) {
+                ui_widget_image_set_url(w, new_style.background_image);
+        }
+        if (w->image && w->image->path) {
                 ui_widget_resolve_background(w);
-        } else if (new_style.background_image) {
-                // 增加 UIImage 的引用次数，让它在部件销毁和背景图改变前一直可用
-                image = ui_image_create(new_style.background_image);
-                ui_image_on_load(image, ui_widget_on_image_load, w);
-                ui_image_on_progress(image, ui_widget_on_image_load_start, w);
-                ui_image_on_progress(image, ui_widget_on_image_progress, w);
         }
         free(old_background);
         ui_widget_compute_style(w);

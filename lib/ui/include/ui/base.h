@@ -14,6 +14,7 @@
 
 #include "common.h"
 #include "types.h"
+#include "image.h"
 
 LIBUI_BEGIN_DECLS
 
@@ -100,6 +101,27 @@ LIBUI_PUBLIC void ui_widget_move(ui_widget_t *w, float left, float top);
 LIBUI_PUBLIC void ui_widget_resize(ui_widget_t *w, float width, float height);
 LIBUI_PUBLIC void ui_widget_set_background_image_url(ui_widget_t *w,
                                                      const char *path);
+
+/**
+ * 按显式目标框设置背景图，解码目标由 (width, height) 推导。
+ */
+LIBUI_PUBLIC void ui_widget_set_background_image_url_sized(ui_widget_t *w,
+                                                           const char *path,
+                                                           int width,
+                                                           int height);
+
+/**
+ * 设置背景图加载模式：AUTO（默认，小图立即）、EAGER、LAZY。
+ */
+LIBUI_PUBLIC void ui_widget_set_image_loading(ui_widget_t *w,
+                                              ui_image_loading_t mode);
+
+/**
+ * 记录是否在目标 variant 完成前使用低分辨率预览图绘制。
+ * 阶段 1 仅保存开关（预览数据已为 RGBA、stride = width * 4），
+ * 预览绘制将在阶段 2 的 <Picture> 中接入。
+ */
+LIBUI_PUBLIC void ui_widget_set_image_preview(ui_widget_t *w, bool enable);
 LIBUI_PUBLIC void ui_widget_show(ui_widget_t *w);
 LIBUI_PUBLIC void ui_widget_hide(ui_widget_t *w);
 LIBUI_PUBLIC ui_widget_t *ui_widget_get_closest(ui_widget_t *w,
