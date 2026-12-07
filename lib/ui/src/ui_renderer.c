@@ -400,12 +400,6 @@ static size_t ui_renderer_render_children(ui_renderer_t *that)
                     child->state != UI_WIDGET_STATE_NORMAL) {
                         continue;
                 }
-                if (that->target->extra &&
-                    that->target->extra->rules.max_render_children_count &&
-                    count >
-                        that->target->extra->rules.max_render_children_count) {
-                        break;
-                }
                 /*
                  * The actual style calculation is time consuming, so here we
                  * use the existing properties to determine whether we need to

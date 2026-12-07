@@ -136,9 +136,6 @@ typedef struct ui_widget_rules {
          */
         int max_update_children_count;
 
-        /** Limit the number of children rendered  */
-        unsigned max_render_children_count;
-
         /** A callback function on update progress */
         void (*on_update_progress)(ui_widget_t *, size_t);
 } ui_widget_rules_t;
