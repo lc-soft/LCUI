@@ -35,6 +35,7 @@ typedef struct thread_info {
         void *arg;
         thread_t tid;
         list_node_t node;
+        int refs;
 } thread_info_t;
 
 static struct thread_manager_module {
@@ -42,6 +43,21 @@ static struct thread_manager_module {
         thread_mutex_t mutex;
         list_t threads;
 } thread_manager;
+
+/*
+ * The creating thread and the new thread both hold a reference until the
+ * creator has read thread->tid. Without this, a short-lived thread can free
+ * its info before thread_create() assigns the output id.
+ */
+static void thread_info_release(thread_info_t *thread)
+{
+        thread_mutex_lock(&thread_manager.mutex);
+        thread->refs--;
+        if (thread->refs == 0) {
+                free(thread);
+        }
+        thread_mutex_unlock(&thread_manager.mutex);
+}
 
 /** 初始化一个条件变量 */
 int thread_cond_init(thread_cond_t *cond)
@@ -166,7 +182,7 @@ static void *run_thread(void *arg)
         thread_mutex_lock(&thread_manager.mutex);
         list_unlink(&thread_manager.threads, &thread->node);
         thread_mutex_unlock(&thread_manager.mutex);
-        free(thread);
+        thread_info_release(thread);
         pthread_exit(NULL);
 }
 
@@ -214,15 +230,23 @@ int thread_create(thread_t *tid, void (*func)(void *), void *arg)
         thread->arg = arg;
         thread->func = func;
         thread->node.data = thread;
-        ret = pthread_create(&thread->tid, NULL, run_thread, thread);
-        if (ret != 0) {
-                free(thread);
-                return ret;
-        }
+        thread->refs = 2;
+        /* Link the node before starting the thread: a short-lived thread may
+         * reach run_thread() and unlink itself before pthread_create()
+         * returns. */
         thread_mutex_lock(&thread_manager.mutex);
         list_append_node(&thread_manager.threads, &thread->node);
         thread_mutex_unlock(&thread_manager.mutex);
+        ret = pthread_create(&thread->tid, NULL, run_thread, thread);
+        if (ret != 0) {
+                thread_mutex_lock(&thread_manager.mutex);
+                list_unlink(&thread_manager.threads, &thread->node);
+                thread_mutex_unlock(&thread_manager.mutex);
+                free(thread);
+                return ret;
+        }
         *tid = thread->tid;
+        thread_info_release(thread);
         return ret;
 }
 
@@ -239,7 +263,7 @@ void thread_exit(void *retval)
         tid = thread_self();
         thread = unlink_thread_info(tid);
         if (thread) {
-                free(thread);
+                thread_info_release(thread);
         }
         pthread_exit(retval);
 }
