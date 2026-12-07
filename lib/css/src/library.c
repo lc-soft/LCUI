@@ -434,6 +434,78 @@ int css_query_selector_from_group(int group, const char *name,
         return (int)count;
 }
 
+static bool css_name_list_has(list_t *names, const char *name)
+{
+        list_node_t *node;
+
+        for (list_each(node, names)) {
+                if (strcmp(node->data, name) == 0) {
+                        return true;
+                }
+        }
+        return false;
+}
+
+static void css_collect_unique_name(list_t *names, const char *name)
+{
+        if (!css_name_list_has(names, name)) {
+                list_append(names, y_strdup(name));
+        }
+}
+
+static void css_collect_parent_names(css_style_link_t *link, list_t *names)
+{
+        dict_iterator_t *iter;
+        dict_entry_t *entry;
+
+        iter = dict_get_iterator(link->parents);
+        while ((entry = dict_next(iter))) {
+                css_collect_unique_name(names, dict_get_key(entry));
+                css_collect_parent_names(dict_get_val(entry), names);
+        }
+        dict_destroy_iterator(iter);
+}
+
+static void css_collect_names_from_name(dict_t *groups, const char *name,
+                                        list_t *names)
+{
+        css_style_link_group_t *link_group;
+        dict_iterator_t *iter;
+        dict_entry_t *entry;
+
+        link_group = dict_fetch_value(groups, name);
+        if (!link_group) {
+                return;
+        }
+        iter = dict_get_iterator(link_group->links);
+        while ((entry = dict_next(iter))) {
+                css_collect_parent_names(dict_get_val(entry), names);
+        }
+        dict_destroy_iterator(iter);
+}
+
+size_t css_selector_collect_ancestors(css_selector_node_t *node, list_t *names)
+{
+        dict_t *groups;
+        list_t candidates;
+        list_node_t *item;
+
+        if (!node || !names) {
+                return 0;
+        }
+        groups = list_get(&css_library.groups, 0);
+        if (!groups) {
+                return 0;
+        }
+        list_create(&candidates);
+        css_selector_node_get_name_list(node, &candidates);
+        for (list_each(item, &candidates)) {
+                css_collect_names_from_name(groups, item->data, names);
+        }
+        list_destroy(&candidates, free);
+        return names->length;
+}
+
 static void css_each_style_link(css_style_link_t *link, const char *selector,
                                 void (*callback)(css_style_rule_t *,
                                                  const char *, void *),

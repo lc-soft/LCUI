@@ -9,39 +9,33 @@
  * in the LICENSE.TXT file in the root directory of this source tree.
  */
 
+#include <string.h>
+#include <yutil.h>
+#include <css.h>
 #include <ui/base.h>
 #include <ui/hash.h>
+#include "ui_updater.h"
+#include "ui_widget_style.h"
 
 void ui_widget_generate_self_hash(ui_widget_t *widget)
 {
-        int i;
         unsigned hash = 1080;
+        char fullname[CSS_SELECTOR_MAX_LEN];
+        ui_style_deps_t *deps;
         ui_widget_t *w;
 
-        for (w = widget; w; w = w->parent) {
-                if (w != widget) {
+        if (!widget) {
+                return;
+        }
+        ui_widget_selector_fullname(widget, fullname, sizeof(fullname));
+        hash = y_strhash(hash, fullname);
+        deps = ui_style_get_ancestor_dependencies(widget);
+        for (w = widget->parent; w; w = w->parent) {
+                if (ui_style_requires_ancestor(w, deps)) {
+                        ui_widget_selector_fullname(w, fullname,
+                                                    sizeof(fullname));
                         hash = y_strhash(hash, " ");
-                }
-                if (w->type) {
-                        hash = y_strhash(hash, w->type);
-                } else {
-                        hash = y_strhash(hash, "*");
-                }
-                if (w->id) {
-                        hash = y_strhash(hash, "#");
-                        hash = y_strhash(hash, w->id);
-                }
-                if (w->classes) {
-                        for (i = 0; w->classes[i]; ++i) {
-                                hash = y_strhash(hash, ".");
-                                hash = y_strhash(hash, w->classes[i]);
-                        }
-                }
-                if (w->status) {
-                        for (i = 0; w->status[i]; ++i) {
-                                hash = y_strhash(hash, ":");
-                                hash = y_strhash(hash, w->status[i]);
-                        }
+                        hash = y_strhash(hash, fullname);
                 }
         }
         widget->hash = hash;

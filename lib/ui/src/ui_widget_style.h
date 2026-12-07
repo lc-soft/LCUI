@@ -103,6 +103,12 @@ size_t ui_widget_get_children_style_changes(ui_widget_t *w, int type,
 size_t ui_widget_get_self_style_changes(ui_widget_t *w, int type,
                                         const char *name);
 
+/**
+ * Render the compound selector name for a widget in the same order and
+ * format used by css_selector_node_update().
+ */
+size_t ui_widget_selector_fullname(ui_widget_t *w, char *buf, size_t size);
+
 void ui_widget_resolve_background(ui_widget_t *w);
 
 void ui_widget_destroy_style(ui_widget_t *w);

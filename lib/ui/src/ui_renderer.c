@@ -10,6 +10,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <yutil.h>
 #include <pandagl.h>
 #include <css/style_value.h>
@@ -586,9 +587,14 @@ static size_t ui_renderer_render(ui_renderer_t *renderer)
 
 size_t ui_widget_render(ui_widget_t *w, pd_context_t *paint)
 {
+        int64_t t0 = 0;
         size_t count;
         ui_renderer_t *ctx;
         ui_widget_actual_style_t style;
+
+        if (getenv("LCUI_PROFILE")) {
+                t0 = y_gettime();
+        }
 
         /* Reset the widget position to the paint rect origin. canvas_box is
          * stored in logical units, and ui_widget_compute_box() scales
@@ -605,5 +611,10 @@ size_t ui_widget_render(ui_widget_t *w, pd_context_t *paint)
         DEBUG_MSG("[%d] %s: end render, count: %lu\n", ctx->target->index,
                   ctx->target->type, count);
         ui_renderer_destroy(ctx);
+        if (t0) {
+                logger_info("[profile] ui_widget_render total=%lldms "
+                            "count=%zu\n",
+                            y_gettime() - t0, count);
+        }
         return count;
 }

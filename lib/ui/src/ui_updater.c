@@ -10,8 +10,10 @@
  */
 
 // #define UI_DEBUG_ENABLED
+#include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <yutil.h>
 #include <css.h>
 #include <ui/base.h>
 #include <ui/style.h>
@@ -35,10 +37,184 @@
 /** dict_t<hash, css_style_decl_t*> */
 static dict_t *ui_style_cache = NULL;
 
+/**
+ * dict_t<self selector fullname, dict_t<ancestor fullname, char*>>
+ *
+ * Caches which ancestor compound selectors may affect a widget style. The
+ * ancestor names come from the CSS rule index, so no rule needs to be
+ * matched just to build a cache key.
+ */
+static dict_t *ui_ancestor_cache = NULL;
+static dict_type_t ui_ancestor_cache_type;
+static dict_type_t ui_ancestor_set_type;
+
+/**
+ * dict_t<compound fullname, dict_t<subset name, char*>>
+ *
+ * A rule ancestor selector such as `.foo` matches a widget ancestor whose
+ * compound selector is `.foo:first-child`. Name subsets are cached so hash
+ * generation does not rebuild them for every ancestor of every widget.
+ */
+static dict_t *ui_selector_names_cache = NULL;
+static dict_type_t ui_selector_names_cache_type;
+static dict_type_t ui_selector_name_set_type;
+
 /** list_t<ui_updater_t*> */
 static list_t ui_updaters;
 
 static ui_updater_t *ui_default_updater = NULL;
+
+static bool ui_profile_enabled(void)
+{
+        static int enabled = -1;
+
+        if (enabled < 0) {
+                enabled = getenv("LCUI_PROFILE") ? 1 : 0;
+        }
+        return enabled > 0;
+}
+
+typedef struct {
+        int64_t match_style;
+        int64_t update_style;
+        int64_t reflow;
+        int64_t select_style;
+        int64_t hash;
+        size_t match_count;
+        size_t style_count;
+        size_t reflow_count;
+        size_t cache_hit;
+        size_t cache_miss;
+        size_t no_hash;
+} ui_profile_stats_t;
+
+static ui_profile_stats_t ui_profile;
+
+typedef struct ui_style_deps {
+        dict_t *names;
+        dict_t *matches;
+} ui_style_deps_t;
+
+static void ui_style_deps_destroy(void *privdata, void *val)
+{
+        ui_style_deps_t *deps = val;
+
+        dict_destroy(deps->names);
+        dict_destroy(deps->matches);
+        free(deps);
+}
+
+static void ui_name_set_destroy(void *privdata, void *val)
+{
+        dict_destroy(val);
+}
+
+static void ui_style_cache_reset(void)
+{
+        if (ui_style_cache) {
+                /* Values are owned by the CSS selector cache. */
+                dict_empty(ui_style_cache, NULL);
+        }
+        if (ui_ancestor_cache) {
+                dict_empty(ui_ancestor_cache, NULL);
+        }
+        if (ui_selector_names_cache) {
+                dict_empty(ui_selector_names_cache, NULL);
+        }
+}
+
+static dict_t *ui_style_get_selector_names(ui_widget_t *widget)
+{
+        char fullname[CSS_SELECTOR_MAX_LEN];
+        list_t names;
+        list_node_t *node;
+        dict_t *set;
+        css_selector_node_t *selector_node;
+
+        if (!ui_selector_names_cache) {
+                return NULL;
+        }
+        ui_widget_selector_fullname(widget, fullname, sizeof(fullname));
+        set = dict_fetch_value(ui_selector_names_cache, fullname);
+        if (set) {
+                return set;
+        }
+        set = dict_create(&ui_selector_name_set_type, NULL);
+        selector_node = ui_widget_create_selector_node(widget);
+        list_create(&names);
+        css_selector_node_get_name_list(selector_node, &names);
+        for (list_each(node, &names)) {
+                dict_add(set, node->data, (void *)1);
+        }
+        list_destroy(&names, free);
+        css_selector_node_destroy(selector_node);
+        dict_add(ui_selector_names_cache, fullname, set);
+        return set;
+}
+
+bool ui_style_requires_ancestor(ui_widget_t *ancestor, ui_style_deps_t *deps)
+{
+        char fullname[CSS_SELECTOR_MAX_LEN];
+        dict_iterator_t *iter;
+        dict_entry_t *entry;
+        dict_t *names;
+        void *cached;
+        bool required = false;
+
+        if (!deps) {
+                return false;
+        }
+        ui_widget_selector_fullname(ancestor, fullname, sizeof(fullname));
+        cached = dict_fetch_value(deps->matches, fullname);
+        if (cached) {
+                return cached == (void *)1;
+        }
+        names = ui_style_get_selector_names(ancestor);
+        if (names) {
+                iter = dict_get_iterator(names);
+                while ((entry = dict_next(iter))) {
+                        if (dict_fetch_value(deps->names,
+                                             dict_get_key(entry))) {
+                                required = true;
+                                break;
+                        }
+                }
+                dict_destroy_iterator(iter);
+        }
+        dict_add(deps->matches, fullname,
+                 (void *)(required ? (size_t)1 : (size_t)2));
+        return required;
+}
+
+ui_style_deps_t *ui_style_get_ancestor_dependencies(ui_widget_t *widget)
+{
+        const char *key;
+        list_t names;
+        list_node_t *node;
+        ui_style_deps_t *deps;
+        css_selector_node_t *selector_node;
+
+        if (!ui_ancestor_cache) {
+                return NULL;
+        }
+        selector_node = ui_widget_create_selector_node(widget);
+        key = selector_node->fullname ? selector_node->fullname : "*";
+        deps = dict_fetch_value(ui_ancestor_cache, key);
+        if (!deps) {
+                deps = malloc(sizeof(ui_style_deps_t));
+                deps->names = dict_create(&ui_ancestor_set_type, NULL);
+                deps->matches = dict_create(&ui_ancestor_set_type, NULL);
+                list_create(&names);
+                css_selector_collect_ancestors(selector_node, &names);
+                for (list_each(node, &names)) {
+                        dict_add(deps->names, node->data, (void *)1);
+                }
+                list_destroy(&names, free);
+                dict_add(ui_ancestor_cache, (void *)key, deps);
+        }
+        css_selector_node_destroy(selector_node);
+        return deps;
+}
 
 static uint64_t ui_style_dict_hash(const void *key)
 {
@@ -61,11 +237,6 @@ static void *ui_style_dict_string_key_dup(void *privdata, const void *key)
         unsigned int *newkey = malloc(sizeof(unsigned int));
         *newkey = *(unsigned int *)key;
         return newkey;
-}
-
-static void ui_style_dict_val_free(void *privdata, void *val)
-{
-        css_style_decl_destroy(val);
 }
 
 void ui_widget_request_refresh_children(ui_widget_t *widget)
@@ -160,25 +331,49 @@ static void ui_widget_update_stacking_context(ui_widget_t *w)
 
 static void ui_widget_match_style(ui_widget_t *w)
 {
+        int64_t t = 0;
+        bool profile = ui_profile_enabled();
         css_selector_t *selector;
         css_style_decl_t *style;
 
-        if (w->hash && w->update.should_refresh_style) {
+        if (w->update.should_refresh_style) {
+                if (profile) {
+                        t = y_gettime();
+                }
                 ui_widget_generate_self_hash(w);
+                if (profile) {
+                        ui_profile.hash += y_gettime() - t;
+                }
         }
         if (w->hash) {
                 style = dict_fetch_value(ui_style_cache, &w->hash);
                 if (!style) {
+                        if (profile) {
+                                ui_profile.cache_miss++;
+                                t = y_gettime();
+                        }
                         selector = ui_widget_create_selector(w);
                         style = css_select_style_with_cache(selector);
                         dict_add(ui_style_cache, &w->hash, style);
                         css_selector_destroy(selector);
+                        if (profile) {
+                                ui_profile.select_style += y_gettime() - t;
+                        }
+                } else if (profile) {
+                        ui_profile.cache_hit++;
                 }
                 w->matched_style = style;
         } else {
+                if (profile) {
+                        ui_profile.no_hash++;
+                        t = y_gettime();
+                }
                 selector = ui_widget_create_selector(w);
                 w->matched_style = css_select_style_with_cache(selector);
                 css_selector_destroy(selector);
+                if (profile) {
+                        ui_profile.select_style += y_gettime() - t;
+                }
         }
 }
 
@@ -407,7 +602,9 @@ static bool ui_has_deferred_updates;
 
 size_t ui_updater_update_widget(ui_updater_t *updater, ui_widget_t *w)
 {
+        int64_t t = 0;
         size_t count = 0;
+        bool profile = ui_profile_enabled();
         ui_style_diff_t style_diff = { 0 };
 
         if (updater->refresh_all) {
@@ -433,13 +630,23 @@ size_t ui_updater_update_widget(ui_updater_t *updater, ui_widget_t *w)
                         w->proto->update(w, UI_TASK_BEFORE_UPDATE);
                 }
                 if (w->update.should_refresh_style) {
+                        if (profile) {
+                                t = y_gettime();
+                        }
                         ui_widget_match_style(w);
                         w->update.should_update_style = true;
                         if (w->proto && w->proto->update) {
                                 w->proto->update(w, UI_TASK_REFRESH_STYLE);
                         }
+                        if (profile) {
+                                ui_profile.match_style += y_gettime() - t;
+                                ui_profile.match_count++;
+                        }
                 }
                 if (w->update.should_update_style) {
+                        if (profile) {
+                                t = y_gettime();
+                        }
                         ui_style_diff_init(&style_diff, w);
                         if (!updater->refresh_all) {
                                 ui_style_diff_begin(&style_diff, w);
@@ -470,6 +677,10 @@ size_t ui_updater_update_widget(ui_updater_t *updater, ui_widget_t *w)
                         if (w->proto && w->proto->update) {
                                 w->proto->update(w, UI_TASK_UPDATE_STYLE);
                         }
+                        if (profile) {
+                                ui_profile.update_style += y_gettime() - t;
+                                ui_profile.style_count++;
+                        }
                 }
                 ui_widget_add_state(w, UI_WIDGET_STATE_UPDATED);
                 if (w->proto && w->proto->update) {
@@ -491,7 +702,14 @@ size_t ui_updater_update_widget(ui_updater_t *updater, ui_widget_t *w)
                 count += ui_updater_update_children(updater, w);
         }
         if (w->update.should_reflow) {
+                if (profile) {
+                        t = y_gettime();
+                }
                 ui_widget_update_size(w);
+                if (profile) {
+                        ui_profile.reflow += y_gettime() - t;
+                        ui_profile.reflow_count++;
+                }
         }
         ui_widget_update_stacking_context(w);
 #ifdef UI_DEBUG_ENABLED
@@ -606,6 +824,14 @@ void ui_updater_destroy(ui_updater_t *updater)
 
 void ui_updater_update(ui_updater_t *updater, ui_widget_t *root)
 {
+        int64_t t0 = 0, t1 = 0, t2 = 0, t3 = 0, t4 = 0;
+        size_t changed = 0;
+        bool profile = ui_profile_enabled();
+
+        if (profile) {
+                memset(&ui_profile, 0, sizeof(ui_profile));
+                t0 = y_gettime();
+        }
         ui_update_frame++;
         ui_has_deferred_updates = false;
         if (memcmp(&ui_metrics, &updater->metrics, sizeof(ui_metrics_t))) {
@@ -614,10 +840,16 @@ void ui_updater_update(ui_updater_t *updater, ui_widget_t *root)
         }
         ui_process_image_events();
         ui_process_events();
-        ui_updater_update_widget(updater, root);
+        if (profile) {
+                t1 = y_gettime();
+        }
+        changed = ui_updater_update_widget(updater, root);
         ui_widget_image_update_visibility();
         updater->metrics = ui_metrics;
         updater->refresh_all = false;
+        if (profile) {
+                t2 = y_gettime();
+        }
         ui_process_mutations(root);
         if (ui_has_deferred_updates) {
                 if (ui_widget_has_update(root)) {
@@ -627,7 +859,26 @@ void ui_updater_update(ui_updater_t *updater, ui_widget_t *root)
         }
         ui_process_mutation_observers();
         ui_process_events();
+        if (profile) {
+                t3 = y_gettime();
+        }
         ui_clear_trash();
+        if (profile) {
+                t4 = y_gettime();
+                logger_info("[profile] ui_update #%llu total=%lldms "
+                            "events=%lldms tree=%lldms tail=%lldms "
+                            "trash=%lldms changed=%zu match=%lldms(%zu) "
+                            "hash=%lldms select=%lldms hit=%zu miss=%zu "
+                            "nohash=%zu style=%lldms(%zu) reflow=%lldms(%zu)\n",
+                            (unsigned long long)ui_update_frame, t4 - t0,
+                            t1 - t0, t2 - t1, t3 - t2, t4 - t3, changed,
+                            ui_profile.match_style, ui_profile.match_count,
+                            ui_profile.hash, ui_profile.select_style,
+                            ui_profile.cache_hit, ui_profile.cache_miss,
+                            ui_profile.no_hash, ui_profile.update_style,
+                            ui_profile.style_count, ui_profile.reflow,
+                            ui_profile.reflow_count);
+        }
 }
 
 void ui_update(void)
@@ -644,6 +895,7 @@ void ui_refresh_style(void)
 {
         list_node_t *node;
 
+        ui_style_cache_reset();
         for (list_each(node, &ui_updaters)) {
                 ((ui_updater_t *)node->data)->refresh_all = true;
         }
@@ -658,8 +910,21 @@ void ui_init_updater(void)
         type.key_compare = ui_style_dict_string_key_compare;
         type.hash_function = ui_style_dict_hash;
         type.key_destructor = ui_style_dict_string_key_free;
-        type.val_destructor = ui_style_dict_val_free;
+        /* The matched style objects are owned by the CSS selector cache. */
+        type.val_destructor = NULL;
         ui_style_cache = dict_create(&type, NULL);
+
+        dict_init_string_copy_key_type(&ui_ancestor_set_type);
+        dict_init_string_copy_key_type(&ui_ancestor_cache_type);
+        ui_ancestor_cache_type.val_destructor = ui_style_deps_destroy;
+        ui_ancestor_cache = dict_create(&ui_ancestor_cache_type, NULL);
+
+        dict_init_string_copy_key_type(&ui_selector_name_set_type);
+        dict_init_string_copy_key_type(&ui_selector_names_cache_type);
+        ui_selector_names_cache_type.val_destructor = ui_name_set_destroy;
+        ui_selector_names_cache =
+            dict_create(&ui_selector_names_cache_type, NULL);
+
         list_create(&ui_updaters);
         ui_default_updater = ui_updater_create();
 }
@@ -667,6 +932,10 @@ void ui_init_updater(void)
 void ui_destroy_updater(void)
 {
         dict_destroy(ui_style_cache);
+        dict_destroy(ui_ancestor_cache);
+        dict_destroy(ui_selector_names_cache);
         list_destroy_ex(&ui_updaters, free, false);
         ui_style_cache = NULL;
+        ui_ancestor_cache = NULL;
+        ui_selector_names_cache = NULL;
 }

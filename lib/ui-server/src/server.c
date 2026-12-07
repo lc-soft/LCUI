@@ -9,6 +9,7 @@
  * in the LICENSE.TXT file in the root directory of this source tree.
  */
 
+#include <stdlib.h>
 #include <string.h>
 #include <errno.h>
 #include <yutil.h>
@@ -608,11 +609,15 @@ bench_render_diag_t bench_render_diag_snapshot(void)
 
 size_t ui_server_render(void)
 {
+        int64_t t0 = 0;
         size_t count = 0;
         list_node_t *node;
         ui_connection_t *conn;
         float dpi = 1.f * ui_metrics.dpi;
 
+        if (getenv("LCUI_PROFILE")) {
+                t0 = y_gettime();
+        }
         for (list_each(node, &ui_server.connections)) {
                 conn = node->data;
                 if (!conn->window_visible) {
@@ -623,6 +628,11 @@ size_t ui_server_render(void)
                 count += ui_server_update_flash_rects(conn);
         }
         ui_metrics.dpi = dpi;
+        if (t0) {
+                logger_info("[profile] ui_server_render total=%lldms "
+                            "count=%zu\n",
+                            y_gettime() - t0, count);
+        }
         return count;
 }
 

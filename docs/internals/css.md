@@ -169,4 +169,35 @@ LCUI 渲染管线**隐式裁剪所有子 widget 到父元素的 padding_box 区�
 必须将浮层内容挂载到 `ui_root()` 层级，不能作为触发器的子 widget。详见
 [Portal 浮层模式](#portal-浮层模式)。
 
+## 样式匹配缓存
+
+样式匹配有两级缓存：
+
+1. **CSS 库层**：`css_select_style_with_cache()` 以 selector hash 缓存
+   `css_style_decl_t`，所有权归 `css_library.cache`。重新加载或移除样式规则时
+   由 CSS 库清空。
+2. **UI 层**：`ui_style_cache` 以 widget hash 缓存 `matched_style`，值仍由
+   CSS 库层持有，UI 层只做弱引用，不负责释放。
+
+UI 层 hash 由 `ui_widget_generate_self_hash()` 生成。它不会无条件混入完整祖先链，
+而是先通过 `css_selector_collect_ancestors()` 从 CSS 规则索引中收集“当前 widget
+可能命中的规则实际依赖哪些祖先 compound selector”，只把这些祖先混入 hash。
+这样：
+
+- 主题、语言、demo 作用域等真正被规则用作祖先的条件会自动参与 key；
+- 与样式无关的外层 class 不会阻止不同子树共享同一份 `matched_style`。
+
+祖先匹配使用与 `css_query_selector()` 相同的 compound 子集规则，例如规则
+`.foo .child` 可以匹配实际祖先 `.foo:first-child`。依赖集合、子集结果和单个
+祖先的命中结果分别缓存在 `ui_ancestor_cache` / `ui_selector_names_cache` 中。
+
+`ui_refresh_style()`（样式加载、卸载时调用）会同时清空 UI 层 hash 缓存、祖先依赖
+缓存和子集缓存，并让所有 updater 重新匹配。新增或修改此逻辑时，必须保证：
+
+- 重新加载 CSS 后不返回旧的 `matched_style`；
+- 主题 class 变化后，祖先依赖正确的 widget 会重新生成 hash；
+- 不再释放由 CSS 库持有的样式对象（避免 double free）。
+
+集成测试见 `tests/integration/test_style_cache.c`。
+
 

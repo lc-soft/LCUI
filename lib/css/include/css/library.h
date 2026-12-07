@@ -32,6 +32,17 @@ LIBCSS_PUBLIC int css_query_selector_from_group(int group, const char *name,
                                                 const css_selector_t *s,
                                                 list_t *list);
 
+/**
+ * Collect the ancestor compound selector names that may affect a widget
+ * whose rightmost compound selector is `node`.
+ *
+ * The result is a deduplicated list of strings copied into `names`. It is
+ * used by the UI layer to decide which ancestors must participate in a
+ * style cache key.
+ */
+LIBCSS_PUBLIC size_t css_selector_collect_ancestors(css_selector_node_t *node,
+                                                    list_t *names);
+
 LIBCSS_INLINE int css_query_selector(const css_selector_t *s, list_t *list)
 {
         return css_query_selector_from_group(0, NULL, s, list);

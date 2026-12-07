@@ -10,6 +10,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <css.h>
 #include <ui/base.h>
@@ -75,6 +76,102 @@ css_selector_t *ui_widget_create_selector(ui_widget_t *w)
         s->length = i;
         css_selector_update(s);
         return s;
+}
+
+static int ui_widget_compare_selector_names(const void *a, const void *b)
+{
+        const char *name_a = *(const char *const *)a;
+        const char *name_b = *(const char *const *)b;
+
+        return strcmp(name_a, name_b);
+}
+
+static bool ui_widget_fullname_append(char *buf, size_t size, size_t *len,
+                                      const char *prefix, const char *name)
+{
+        int count;
+
+        if (*len >= size) {
+                return false;
+        }
+        count = snprintf(buf + *len, size - *len, "%s%s", prefix, name);
+        if (count < 0 || (size_t)count >= size - *len) {
+                return false;
+        }
+        *len += (size_t)count;
+        return true;
+}
+
+static size_t ui_widget_selector_fullname_from_node(ui_widget_t *w, char *buf,
+                                                    size_t size)
+{
+        css_selector_node_t *node = ui_widget_create_selector_node(w);
+
+        if (node->fullname) {
+                snprintf(buf, size, "%s", node->fullname);
+        } else {
+                snprintf(buf, size, "*");
+        }
+        css_selector_node_destroy(node);
+        return strlen(buf);
+}
+
+size_t ui_widget_selector_fullname(ui_widget_t *w, char *buf, size_t size)
+{
+        const char *classes[CSS_SELECTOR_MAX_DEPTH];
+        const char *statuses[CSS_SELECTOR_MAX_DEPTH];
+        size_t class_count = 0, status_count = 0, len = 0;
+        bool ok = true;
+        int i;
+
+        if (!w || !buf || size == 0) {
+                return 0;
+        }
+        buf[0] = 0;
+        for (i = 0; w->classes && w->classes[i]; ++i) {
+                if (class_count >= CSS_SELECTOR_MAX_DEPTH) {
+                        return ui_widget_selector_fullname_from_node(w, buf,
+                                                                     size);
+                }
+                classes[class_count++] = w->classes[i];
+        }
+        for (i = 0; w->status && w->status[i]; ++i) {
+                if (status_count >= CSS_SELECTOR_MAX_DEPTH) {
+                        return ui_widget_selector_fullname_from_node(w, buf,
+                                                                     size);
+                }
+                statuses[status_count++] = w->status[i];
+        }
+        if (class_count > 1) {
+                qsort((void *)classes, class_count, sizeof(classes[0]),
+                      ui_widget_compare_selector_names);
+        }
+        if (status_count > 1) {
+                qsort((void *)statuses, status_count, sizeof(statuses[0]),
+                      ui_widget_compare_selector_names);
+        }
+        if (w->type) {
+                ok = ui_widget_fullname_append(buf, size, &len, "", w->type);
+        }
+        if (ok && w->id) {
+                ok = ui_widget_fullname_append(buf, size, &len, "#", w->id);
+        }
+        for (i = 0; ok && i < (int)class_count; ++i) {
+                ok =
+                    ui_widget_fullname_append(buf, size, &len, ".", classes[i]);
+        }
+        for (i = 0; ok && i < (int)status_count; ++i) {
+                ok = ui_widget_fullname_append(buf, size, &len, ":",
+                                               statuses[i]);
+        }
+        if (!ok) {
+                return ui_widget_selector_fullname_from_node(w, buf, size);
+        }
+        if (len == 0) {
+                snprintf(buf, size, "*");
+                return 1;
+        }
+        return len;
 }
 
 static bool ui_style_value_is_inherit(const css_style_value_t *value)

@@ -9,6 +9,7 @@
  * in the LICENSE.TXT file in the root directory of this source tree.
  */
 
+#include <stdlib.h>
 #include <yutil.h>
 #include <router.h>
 #include <ui/base.h>
@@ -69,12 +70,23 @@ static ui_widget_t *ui_router_view_get_matched(ui_widget_t *w,
         return component;
 }
 
+static void ui_router_view_count_widget(ui_widget_t *child, void *arg)
+{
+        (*(size_t *)arg)++;
+}
+
 static void ui_router_view_on_route_update(void *w, const router_route_t *to,
                                            const router_route_t *from)
 {
+        int64_t t0 = 0, t1 = 0, t2 = 0;
+        size_t widgets = 0;
+        bool profile = getenv("LCUI_PROFILE") != NULL;
         ui_router_view_t *view;
         ui_widget_t *matched;
 
+        if (profile) {
+                t0 = y_gettime();
+        }
         view = ui_widget_get_data(w, ui_router_view_proto);
         matched = ui_router_view_get_matched(w, to);
         if (matched && matched == view->matched_widget) {
@@ -82,23 +94,45 @@ static void ui_router_view_on_route_update(void *w, const router_route_t *to,
                  * not torn down and rebuilt. */
                 return;
         }
+        if (profile) {
+                t1 = y_gettime();
+        }
         if (view->matched_widget && view->keep_alive) {
                 ui_widget_unlink(view->matched_widget);
         }
         view->matched_widget = matched;
         ui_widget_empty(w);
         ui_widget_append(w, matched);
+        if (profile) {
+                t2 = y_gettime();
+                if (matched) {
+                        widgets = 1 + ui_widget_each(
+                                          matched, ui_router_view_count_widget,
+                                          &widgets);
+                }
+                logger_info("[profile] route -> %s: create=%lldms "
+                            "replace=%lldms widgets=%zu\n",
+                            matched ? matched->type : "(null)", t1 - t0,
+                            t2 - t1, widgets);
+        }
 }
 
 static void ui_router_view_on_ready(ui_widget_t *w, ui_event_t *e, void *arg)
 {
+        int64_t t0 = 0, t1 = 0;
         size_t index;
+        size_t widgets = 0;
+        bool profile = getenv("LCUI_PROFILE") != NULL;
         router_t *router;
         const char *name = NULL;
         const router_route_t *route;
 
         ui_widget_t *parent;
         ui_router_view_t *view;
+
+        if (profile) {
+                t0 = y_gettime();
+        }
 
         view = ui_widget_get_data(w, ui_router_view_proto);
         for (index = 0, parent = w->parent; parent; parent = parent->parent) {
@@ -127,6 +161,20 @@ static void ui_router_view_on_ready(ui_widget_t *w, ui_event_t *e, void *arg)
                 view->matched_widget = NULL;
         }
         ui_widget_off(w, "ready", ui_router_view_on_ready, NULL);
+        if (profile) {
+                t1 = y_gettime();
+                if (view->matched_widget) {
+                        widgets =
+                            1 + ui_widget_each(view->matched_widget,
+                                               ui_router_view_count_widget,
+                                               &widgets);
+                }
+                logger_info("[profile] route(ready) -> %s: create=%lldms "
+                            "widgets=%zu\n",
+                            view->matched_widget ? view->matched_widget->type
+                                                 : "(null)",
+                            t1 - t0, widgets);
+        }
 }
 
 ui_widget_t *ui_router_view_get_matched_widget(ui_widget_t *w)
