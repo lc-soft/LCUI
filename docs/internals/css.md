@@ -200,4 +200,18 @@ UI 层 hash 由 `ui_widget_generate_self_hash()` 生成。它不会无条件混�
 
 集成测试见 `tests/integration/test_style_cache.c`。
 
+### class/status 使用索引
+
+CSS 库维护 `css_name_scopes[2]`：按 `.`（class）或 `:`（status）前缀记录名称是否
+出现在最右 compound（self）或祖先 compound（ancestor）中。
+`css_selector_name_scope()` 返回位掩码，未使用名称的命中判断是 O(1)。
+
+`ui_widget_get_style_changes()` 在构造 selector 前先用该索引做一次快速排除：
+class/status 从未出现在任何规则中时直接返回 0，不再扫描规则或刷新子树。因此
+原来应用层用于跳过子树刷新的 `ignore_classes_change` /
+`ignore_status_change` 规则已删除，class/status 失效由库自动处理。
+
+索引在 `css_add_style_decl()` 中增量维护，在 `css_remove_style_rules()` 中按被删除
+规则的选择器链递减。新增选择器解析或删除路径时要保持这一对操作平衡。
+
 

@@ -127,12 +127,6 @@ typedef struct ui_widget_rules {
          */
         bool first_update_visible_children;
 
-        /** Refresh the style of all child widgets if the status has changed */
-        bool ignore_status_change;
-
-        /** Refresh the style of all child widgets if the classes has changed */
-        bool ignore_classes_change;
-
         /**
          * Maximum number of children updated at each update
          * values:

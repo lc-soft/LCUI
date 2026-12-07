@@ -22,3 +22,5 @@ void test_css_inheritance(void);
 void test_css_cursor(void);
 
 void test_css_parser_security(void);
+
+void test_css_name_scope(void);

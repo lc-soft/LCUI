@@ -23,5 +23,6 @@ int main()
         ctest_describe("css inheritance", test_css_inheritance);
         ctest_describe("css cursor", test_css_cursor);
         ctest_describe("css parser security", test_css_parser_security);
+        ctest_describe("css name scope", test_css_name_scope);
         return ctest_finish();
 }

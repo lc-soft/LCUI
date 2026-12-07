@@ -220,20 +220,23 @@ static size_t ui_widget_get_style_changes(ui_widget_t *w, int type,
 
         size_t i, n, len;
         size_t count = 0;
+        bool used = false;
+        unsigned required_scope = 0;
+        css_name_type_t name_type;
         char ch, *str, **names = NULL;
 
         switch (type) {
         case 0:
                 ch = '.';
+                name_type = CSS_NAME_CLASS;
                 break;
         case 1:
                 ch = ':';
+                name_type = CSS_NAME_STATUS;
                 break;
         default:
                 return 0;
         }
-        list_create(&selector_names);
-        s = ui_widget_create_selector(w);
         n = y_strsplit(name, " ", &names);
         /* 为分割出来的字符串加上前缀 */
         for (i = 0; i < n; ++i) {
@@ -244,6 +247,28 @@ static size_t ui_widget_get_style_changes(ui_widget_t *w, int type,
                 free(names[i]);
                 names[i] = str;
         }
+        if (first_group == 0) {
+                required_scope |= CSS_SELECTOR_NAME_SELF;
+        }
+        if (last_group > 1) {
+                required_scope |= CSS_SELECTOR_NAME_ANCESTOR;
+        }
+        for (i = 0; i < n && required_scope; ++i) {
+                if (css_selector_name_scope(name_type, names[i] + 1) &
+                    required_scope) {
+                        used = true;
+                        break;
+                }
+        }
+        if (!used) {
+                for (i = 0; i < n; ++i) {
+                        free(names[i]);
+                }
+                free(names);
+                return 0;
+        }
+        list_create(&selector_names);
+        s = ui_widget_create_selector(w);
         css_selector_node_get_name_list(s->nodes[s->length - 1],
                                         &selector_names);
         for (list_each(node, &selector_names)) {

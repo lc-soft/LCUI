@@ -43,6 +43,25 @@ LIBCSS_PUBLIC int css_query_selector_from_group(int group, const char *name,
 LIBCSS_PUBLIC size_t css_selector_collect_ancestors(css_selector_node_t *node,
                                                     list_t *names);
 
+typedef enum css_name_type {
+        CSS_NAME_CLASS = 0,
+        CSS_NAME_STATUS = 1,
+} css_name_type_t;
+
+#define CSS_SELECTOR_NAME_SELF 0x01
+#define CSS_SELECTOR_NAME_ANCESTOR 0x02
+
+/**
+ * Return which selector scopes use the given class or status name.
+ *
+ * The result is a bitmask of CSS_SELECTOR_NAME_SELF and
+ * CSS_SELECTOR_NAME_ANCESTOR. It is maintained incrementally while rules are
+ * added and removed, so callers can cheaply skip style invalidation work for
+ * names that no rule mentions.
+ */
+LIBCSS_PUBLIC unsigned css_selector_name_scope(css_name_type_t type,
+                                               const char *name);
+
 LIBCSS_INLINE int css_query_selector(const css_selector_t *s, list_t *list)
 {
         return css_query_selector_from_group(0, NULL, s, list);

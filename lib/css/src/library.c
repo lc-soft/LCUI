@@ -10,6 +10,7 @@
  */
 
 #include <errno.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -95,6 +96,93 @@ static void *ikey_dict_key_dup(void *privdata, const void *key)
 static void css_style_cache_destructor(void *privdata, void *val)
 {
         css_style_decl_destroy(val);
+}
+
+/**
+ * class/status name scope counts.
+ *
+ * Index 0 stores self selectors (the rightmost compound), index 1 stores
+ * ancestor selectors. Keys include the leading '.' or ':'.
+ */
+static dict_t *css_name_scopes[2] = { NULL, NULL };
+static dict_type_t css_name_scope_dict_type;
+
+static void css_name_scope_key(css_name_type_t type, const char *name,
+                               char *buf, size_t size)
+{
+        snprintf(buf, size, "%c%s", type == CSS_NAME_STATUS ? ':' : '.', name);
+}
+
+static void css_name_scope_update(dict_t *scopes, css_name_type_t type,
+                                  const char *name, int delta)
+{
+        char key[CSS_SELECTOR_MAX_LEN];
+        intptr_t count;
+
+        if (!scopes) {
+                return;
+        }
+        css_name_scope_key(type, name, key, sizeof(key));
+        count = (intptr_t)dict_fetch_value(scopes, key);
+        count += delta;
+        if (count <= 0) {
+                dict_delete(scopes, key);
+        } else {
+                dict_replace(scopes, key, (void *)count);
+        }
+}
+
+static void css_name_scope_index_selector(css_selector_t *selector, int delta)
+{
+        int i, j;
+        css_selector_node_t *node;
+        dict_t *scopes;
+
+        if (!selector) {
+                return;
+        }
+        for (i = 0; i < selector->length; ++i) {
+                node = selector->nodes[i];
+                scopes = css_name_scopes[i == selector->length - 1 ? 0 : 1];
+                for (j = 0; node->classes && node->classes[j]; ++j) {
+                        css_name_scope_update(scopes, CSS_NAME_CLASS,
+                                              node->classes[j], delta);
+                }
+                for (j = 0; node->status && node->status[j]; ++j) {
+                        css_name_scope_update(scopes, CSS_NAME_STATUS,
+                                              node->status[j], delta);
+                }
+        }
+}
+
+static void css_name_scope_remove_selector(const char *selector_text)
+{
+        css_selector_t *selector;
+
+        if (!selector_text) {
+                return;
+        }
+        selector = css_selector_create(selector_text);
+        css_name_scope_index_selector(selector, -1);
+        css_selector_destroy(selector);
+}
+
+unsigned css_selector_name_scope(css_name_type_t type, const char *name)
+{
+        char key[CSS_SELECTOR_MAX_LEN];
+        unsigned scope = 0;
+
+        if (!name || !name[0]) {
+                return 0;
+        }
+        css_name_scope_key(type, name, key, sizeof(key));
+        if (css_name_scopes[0] && dict_fetch_value(css_name_scopes[0], key)) {
+                scope |= CSS_SELECTOR_NAME_SELF;
+        }
+        if (css_name_scopes[1] && dict_fetch_value(css_name_scopes[1], key)) {
+                scope |= CSS_SELECTOR_NAME_ANCESTOR;
+        }
+        return scope;
 }
 
 bool css_selector_node_match(css_selector_node_t *sn1, css_selector_node_t *sn2)
@@ -307,7 +395,9 @@ static css_style_decl_t *css_find_style_store(css_selector_t *selector,
         snode->node.data = snode;
         snode->list = css_style_decl_create();
         snode->rank = selector->rank;
-        snode->selector = y_strdup(fullname);
+        /* Keep the complete selector chain so removal can rebuild the
+         * class/status scope index. */
+        snode->selector = y_strdup(buf);
         snode->batch_num = selector->batch_num;
         list_append_node(&link->styles, &snode->node);
         return snode->list;
@@ -322,6 +412,7 @@ int css_add_style_decl(css_selector_t *selector, const css_style_decl_t *style,
         list = css_find_style_store(selector, space);
         if (list) {
                 css_style_decl_merge(list, style);
+                css_name_scope_index_selector(selector, 1);
         }
         return 0;
 }
@@ -571,6 +662,7 @@ static void css_style_link_remove_rules(css_style_link_t *link,
                 next = node->next;
                 rule = node->data;
                 if (rule->space && strcmp(rule->space, space) == 0) {
+                        css_name_scope_remove_selector(rule->selector);
                         list_unlink(&link->styles, node);
                         css_style_rule_destroy(rule);
                         ++(*count);
@@ -679,13 +771,21 @@ void css_init_library(void)
         css_library.cache = dict_create(&dt, NULL);
         css_library.strpool = strpool_create();
         list_create(&css_library.groups);
+
+        dict_init_string_copy_key_type(&css_name_scope_dict_type);
+        css_name_scopes[0] = dict_create(&css_name_scope_dict_type, NULL);
+        css_name_scopes[1] = dict_create(&css_name_scope_dict_type, NULL);
 }
 
 void css_destroy_library(void)
 {
         list_destroy(&css_library.groups, (list_item_destructor_t)dict_destroy);
         dict_destroy(css_library.cache);
+        dict_destroy(css_name_scopes[0]);
+        dict_destroy(css_name_scopes[1]);
         strpool_destroy(css_library.strpool);
+        css_name_scopes[0] = NULL;
+        css_name_scopes[1] = NULL;
         css_library.strpool = NULL;
         css_library.cache = NULL;
 }
